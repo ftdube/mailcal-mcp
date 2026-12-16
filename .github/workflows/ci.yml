@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      go: ${{ steps.go.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +37,9 @@ jobs:
               - "**"
               - "!**/*.md"
               - "!LICENSE"
+      # setup-go's go-version-file reads the `go` line, not `toolchain`.
+      - id: go
+        run: echo "version=$(sed -nE 's/^toolchain go([0-9.]+)$/\1/p' go.mod)" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -47,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
       - name: gofmt
         run: |
@@ -69,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
       - run: go test -race -cover ./...
 
@@ -83,7 +87,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
       - run: scripts/ci-fuzz.sh
         env:
@@ -102,7 +106,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
       - run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
 
