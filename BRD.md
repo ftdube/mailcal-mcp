@@ -37,10 +37,10 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 
 **Residual risks**, each tracked as a `risk` issue:
 
-- Free-text personal information no deterministic detector recognises (names, diagnoses described in prose) reaches the model.
-- An injection phrased so the heuristic misses it is delivered unflagged. The flag is advisory; framing and redaction still apply.
-- Mail from a sensitive sender whose domain the operator has not configured is delivered as ordinary mail.
-- A refresh token read from the state volume or the Secret grants read access to the mailbox until revoked.
+- Free-text personal information no deterministic detector recognises (names, diagnoses described in prose) reaches the model (#15).
+- An injection phrased so the heuristic misses it is delivered unflagged. The flag is advisory; framing and redaction still apply (#16).
+- Mail from a sensitive sender whose domain the operator has not configured is delivered as ordinary mail (#17).
+- A refresh token read from the state volume or the Secret grants read access to the mailbox until revoked (#18).
 
 ## 3. Desired Outcome
 
@@ -66,10 +66,10 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 
 | Item | Why | Trigger |
 |---|---|---|
-| Any write: send, drafts, labels, read-state changes, calendar writes | The token must not be able to act | A new decision record; `deferred` issue |
-| ML or NER redaction | Deterministic, auditable redaction first | Names or free-text personal information leaking in practice; `deferred` issue |
-| Attachment content or names | Names carry personal information; content is a large parsing surface | `deferred` issue |
-| Providers beyond the three | No need | `deferred` issue |
+| Any write: send, drafts, labels, read-state changes, calendar writes | The token must not be able to act | A new decision record (#11) |
+| ML or NER redaction | Deterministic, auditable redaction first | Names or free-text personal information leaking in practice (#12) |
+| Attachment content or names | Names carry personal information; content is a large parsing surface | #13 |
+| Providers beyond the three | No need | #14 |
 | Work or employer accounts | Constraint C2, never deferred | — |
 
 ## 5. Stakeholders
