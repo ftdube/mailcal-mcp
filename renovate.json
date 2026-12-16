@@ -2,5 +2,59 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>ftdube/renovate-config"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "packageRules": [
+    {
+      "description": "go.mod's toolchain and the Dockerfile's golang image are one version (scripts/ci-go-matches-dockerfile.sh), so they move in one PR across both managers",
+      "matchPackageNames": [
+        "go",
+        "golang"
+      ],
+      "matchDatasources": [
+        "docker",
+        "golang-version"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "go toolchain"
+    },
+    {
+      "matchPackageNames": [
+        "go",
+        "golang"
+      ],
+      "matchDatasources": [
+        "docker",
+        "golang-version"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "go toolchain-major"
+    },
+    {
+      "description": "One minor/patch group for Go modules, majors apart",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "require",
+        "indirect"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "gomod"
+    }
   ]
 }
