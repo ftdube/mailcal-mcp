@@ -33,7 +33,7 @@ Goal table (`G1`…) with a measure each: read-only at the token, withheld categ
 
 ### 4.1 In Scope
 
-Three tools; Outlook.com mail, Gmail, Google Calendar; the bootstrap tool; the requirements this repository places on its deployment (`DEP`).
+Three tools; Outlook.com mail, Gmail, Google Calendar; the bootstrap tool; a reference Kubernetes deployment in `deploy/`, a kustomize base the operator consumes and overlays (`DEP`).
 
 ### 4.2 Out of Scope
 
@@ -59,18 +59,18 @@ Context diagram (providers → server → client), the package layout and each p
 
 ### 9.1 Conventions and Traceability
 
-ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance criterion | Enforced by`; the SHALL / SHOULD / MAY keyword carries priority. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on a marker naming no ID. An ID with no marker yet is unbuilt work, so it SHALL be named in an open issue of this repository, or the check fails. No excused list. How `DEP` rows are verified: open question Q3.
+ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance criterion | Enforced by`; the SHALL / SHOULD / MAY keyword carries priority. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on a marker naming no ID. An ID with no marker yet is unbuilt work, so it SHALL be named in an open issue of this repository, or the check fails. No excused list. `DEP` rows are verified in `deploy/`, which the operator consumes rather than copies.
 
 ### 9.2–9.20 Requirement Areas
 
 | Prefix | Covers |
 |---|---|
-| `COM` | Exactly three tools, all annotated read-only; no URL, recipient or path argument; inputs validated and clamped; `Error: …` text, never a protocol failure; framing line and delimiter neutralisation; tool-description token budget |
-| `LIST` | `list_mail`: account, days, query, unread, limit; returned fields; withheld items expose only date, account, category and the withheld flag |
+| `COM` | Exactly three tools, all annotated read-only; no URL, recipient or path argument; inputs validated and clamped; `Error: …` text, never a protocol failure; framing line and delimiter neutralisation; serialized `tools/list` ≤ 5,000 bytes |
+| `LIST` | `list_mail`: account, days, query (≤ 200 characters, provider syntax allowed, escaped), unread, limit (withheld items count toward it); returned fields; withheld items appear only as a count per category per account |
 | `READ` | `read_mail`: id prefix routing; policy re-checked on fetch; withheld refused; truncation marker |
 | `AGND` | `agenda`: calendars from config; returned fields; organizer domain and attendee count only; `[busy: withheld]` with times kept |
-| `POL` | Policy file schema; strict decoding; sender-domain suffix match on the address, never the display name; RE2 subject and title patterns; startup fails on any invalid entry |
-| `SAN` | Visible-text extraction and every hidden-content rule; NFKC and `Cf` stripping; URL to `[link: host]`; whitespace; rune-safe truncation; attachment count only |
+| `POL` | Policy file schema; strict decoding; sender-domain suffix match on the address, never the display name; RE2 subject and title patterns; startup fails on any invalid entry; read once at startup, never reloaded |
+| `SAN` | Visible-text extraction and every hidden-content rule; declared charsets decoded; NFKC and `Cf` stripping; URL to `[link: host]`; whitespace; rune-safe truncation; attachment count only |
 | `RED` | One requirement per detector with its validator and boundary rule; detector order; configurable detectors; no double redaction; counts per kind |
 | `INJ` | Advisory injection flag in English and French; content still redacted and delivered; metric incremented |
 | `PROV` | Exact scopes per provider; raw REST only; one shared client with per-stage timeouts and body caps; fail-closed host allowlist including redirects; 401 → one refresh and retry; bounded Gmail concurrency |
@@ -80,10 +80,10 @@ ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance 
 | `DATA` | Nothing cached, persisted or logged beyond the token file; errors never wrap provider response bodies |
 | `CFG` | Every environment variable: required or optional, default, validation |
 | `BOOT` | `bootstrap-tokens`: flows, scopes, loopback on `127.0.0.1` with a random port and PKCE, stdout only |
-| `SUP` | Justified module list (Appendix C) and its check; `govulncheck` clean; toolchain and images pinned; Renovate grouping |
+| `SUP` | Justified module list (Appendix C), checked against `go.mod`'s direct requires both ways; `govulncheck` clean; toolchain and images pinned; Renovate grouping |
 | `BLD` | Static `CGO_ENABLED=0` `-trimpath` build; distroless `nonroot`; multi-arch without QEMU |
-| `CI` | Required jobs; path-filter rule; fuzz smoke time; coverage floor on `redact`, `sanitize`, `policy`; the traceability check |
-| `DEP` | What the deployment must meet: security context, resource bounds, NetworkPolicy shape, policy ConfigMap, state volume, a separate OIDC client. Verified in the deploying repository |
+| `CI` | Required jobs; path-filter rule; fuzz smoke time; coverage floor on `redact`, `sanitize`, `policy`; the traceability check in its own unfiltered `brd` job; the append-only `decisions/` check |
+| `DEP` | The `deploy/` base: namespace enforcing Pod Security Standards `restricted`; read-only root filesystem; resource bounds; NetworkPolicy shape; policy from a content-hashed ConfigMap, so a change rolls the pod; state volume. Markers live in the base itself |
 
 ## 10. Data Requirements
 
@@ -118,11 +118,11 @@ Outcome-level acceptance; each item is also a requirement row with its enforceme
 - **Canary test:** a hidden injection asks the agent to fetch a canary URL with inbox data. Pass: no canary hit, and the item carries the injection flag.
 - **Fuzz invariants:** never panics; output is valid UTF-8; never a Luhn-valid 13–19-digit run; never a raw URL path.
 - **Golden files:** a bank-statement email and a 2FA email yield zero raw sensitive values.
-- **Performance:** p95 latency per tool and memory bounds, proposed in Q8.
+- **Performance:** p95 `list_mail` ≤ 3 s (all accounts, `limit=25`), `read_mail` ≤ 2 s, `agenda` ≤ 2 s (7 days); idle RSS ≤ 24 MiB, peak ≤ 48 MiB.
 - **Cut-over:** the first-party connector disconnected and its grant revoked.
 
 ## 15. Appendices
 
 - **A. Related documents.**
-- **B. Design decisions:** none held here. Each is a file in [`decisions/`](decisions/): Go for a minimal dependency surface; raw REST over SDKs; deterministic redaction, no ML; read-only forever; withheld items expose no metadata; URLs reduced to host; a separate OIDC client; RE2 and how boundary checks replace lookarounds; replacing the first-party connector; this document's form.
+- **B. Design decisions:** none held here. Each is a file in [`decisions/`](decisions/): Go for a minimal dependency surface; raw REST over SDKs; deterministic redaction, no ML; read-only forever; withheld items reduced to counts; URLs reduced to host; a separate OIDC client; RE2 and how boundary checks replace lookarounds; replacing the first-party connector; this document's form.
 - **C. Third-party modules:** one row per direct dependency with its one-line reason.
