@@ -59,7 +59,7 @@ Context diagram (providers → server → client), the package layout and each p
 
 ### 9.1 Conventions and Traceability
 
-ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance criterion | Enforced by`; the SHALL / SHOULD / MAY keyword carries priority. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on a marker naming no ID. No excused list. When an unmarked ID fails the check: open question Q2. How `DEP` rows are verified: open question Q3.
+ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance criterion | Enforced by`; the SHALL / SHOULD / MAY keyword carries priority. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on a marker naming no ID. An ID with no marker yet is unbuilt work, so it SHALL be named in an open issue of this repository, or the check fails. No excused list. How `DEP` rows are verified: open question Q3.
 
 ### 9.2–9.20 Requirement Areas
 
