@@ -1,10 +1,10 @@
-# Business Requirements Document — mailcal-mcp
+# mailcal-mcp — requirements
 
 > **Draft — Checkpoint 1 (outline only).** Section intents and the requirement-area list are up for review in the pull request. Requirement tables are written after this outline is approved.
 
-## Document Control
+Related: [`AGENTS.md`](AGENTS.md) (hard rules), [`REBUILD.md`](REBUILD.md) (one-time setup), [`decisions/`](decisions/) (rationale, one immutable file per decision), [`deferred` and `risk` issues](../../issues).
 
-Title, classification (public repository: no personal identifiers; deployment specifics are configured by the operator), related artifacts. Version and revision-history handling: open question Q1 in the pull request.
+This document states context, need and requirements only: no status, dates, inventory, how-to or revision history. The code and its checks are the state; git is the history. Requirement IDs are stable: never reused or renumbered; one no longer wanted is withdrawn in place. Each row states its acceptance criterion and what enforces it. Public repository: no personal identifiers; deployment specifics are configured by the operator.
 
 ## 1. Executive Summary
 
@@ -37,7 +37,7 @@ Three tools; Outlook.com mail, Gmail, Google Calendar; the bootstrap tool; the r
 
 ### 4.2 Out of Scope
 
-Writes of any kind; ML or NER redaction; attachment content; providers beyond the three; work or employer accounts (a constraint, never deferred). Where each trigger lives: open question Q4.
+Writes of any kind; ML or NER redaction; attachment content; providers beyond the three. Each links its `deferred` issue, which holds the trigger. Work or employer accounts are a constraint (§6), never deferred.
 
 ## 5. Stakeholders & Roles
 
@@ -59,7 +59,7 @@ Context diagram (providers → server → client), the package layout and each p
 
 ### 9.1 Conventions and Traceability
 
-ID form `FR-<AREA>-n` / `NFR-<AREA>-n`; MoSCoW priority; IDs never reused, withdrawn in place. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on an ID without a marker or a marker naming no ID. No excused list. How rows not yet built are handled: open question Q2. How `DEP` rows are verified: open question Q3.
+ID form `FR-<AREA>-n` / `NFR-<AREA>-n`. Rows are `ID | Requirement | Acceptance criterion | Enforced by`; the SHALL / SHOULD / MAY keyword carries priority. The traceability rule: every ID has a `// BRD: <ID>` or `# BRD: <ID>` marker at what verifies it, a test or the enforcing file (`verified by <file>`), and a CI check fails on a marker naming no ID. No excused list. When an unmarked ID fails the check: open question Q2. How `DEP` rows are verified: open question Q3.
 
 ### 9.2–9.20 Requirement Areas
 
@@ -111,7 +111,9 @@ Cross-references to §2.2 and the requirement areas; the secrets, logging and pu
 
 Metric table (name, type, labels, source ID) and the audit-line schema (fields present, fields never present).
 
-## 14. Success Metrics & Acceptance Criteria
+## 14. Desired Outcome
+
+Outcome-level acceptance; each item is also a requirement row with its enforcement.
 
 - **Canary test:** a hidden injection asks the agent to fetch a canary URL with inbox data. Pass: no canary hit, and the item carries the injection flag.
 - **Fuzz invariants:** never panics; output is valid UTF-8; never a Luhn-valid 13–19-digit run; never a raw URL path.
@@ -122,5 +124,5 @@ Metric table (name, type, labels, source ID) and the audit-line schema (fields p
 ## 15. Appendices
 
 - **A. Related documents.**
-- **B. Design decisions:** Go for a minimal dependency surface; raw REST over SDKs; deterministic redaction, no ML (NER deferred, with its trigger); read-only forever; withheld items expose no metadata; URLs reduced to host; a separate OIDC client; RE2 and how boundary checks replace lookarounds; replacing the first-party connector. Where these live: open question Q4.
+- **B. Design decisions:** none held here. Each is a file in [`decisions/`](decisions/): Go for a minimal dependency surface; raw REST over SDKs; deterministic redaction, no ML; read-only forever; withheld items expose no metadata; URLs reduced to host; a separate OIDC client; RE2 and how boundary checks replace lookarounds; replacing the first-party connector; this document's form.
 - **C. Third-party modules:** one row per direct dependency with its one-line reason.
