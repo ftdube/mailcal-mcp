@@ -23,7 +23,9 @@ docker cp "$tmp_id:/mailcal-mcp" "$tmp/mailcal-mcp"
 info=$(go version -m "$tmp/mailcal-mcp")
 printf '%s\n' "$info" | grep -qE '^[[:space:]]+build[[:space:]]+CGO_ENABLED=0$' || fail "binary not built with CGO_ENABLED=0"
 printf '%s\n' "$info" | grep -qE '^[[:space:]]+build[[:space:]]+-trimpath=true$' || fail "binary not built with -trimpath"
-printf '%s\n' "$info" | grep -qE '^[[:space:]]+build[[:space:]]+-ldflags=.*-s -w' || fail "binary not built with -ldflags \"-s -w\""
+# -trimpath keeps -ldflags out of the build info (it may hold paths), so the
+# effect of -s is checked instead: a stripped binary has no symbol table.
+if go tool nm "$tmp/mailcal-mcp" > /dev/null 2>&1; then fail "binary has a symbol table: not built with -ldflags \"-s -w\""; fi
 
 [ $err -eq 0 ] && echo "image runs as $user, has no shell, binary static and trimmed"
 exit $err
