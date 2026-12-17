@@ -68,6 +68,7 @@ decisions_case fail rename 'git mv decisions/2026-01-02-two.md decisions/2026-01
 decisions_case fail bad-name 'printf "x\n" > decisions/three.md'
 decisions_case fail superseded-by-earlier 'printf "\nSuperseded by: decisions/2026-01-01-one.md\n" >> decisions/2026-01-02-two.md'
 decisions_case fail superseded-by-itself 'printf "\nSuperseded by: decisions/2026-01-01-one.md\n" >> decisions/2026-01-01-one.md'
+decisions_case fail superseded-twice 'printf "# 2026-01-03: Three\n" > decisions/2026-01-03-three.md; printf "# 2026-01-04: Four\n" > decisions/2026-01-04-four.md; printf "\nSuperseded by: decisions/2026-01-03-three.md\nSuperseded by: decisions/2026-01-04-four.md\n" >> decisions/2026-01-01-one.md'
 decisions_case fail superseded-by-missing 'printf "\nSuperseded by: decisions/2026-02-01-none.md\n" >> decisions/2026-01-01-one.md'
 decisions_case fail appended-other-text 'printf "\nAn afterthought.\n" >> decisions/2026-01-01-one.md'
 decisions_case fail empty-directory 'git rm -q decisions/*.md'

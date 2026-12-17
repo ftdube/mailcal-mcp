@@ -41,6 +41,11 @@ while IFS=$'\t' read -r status a b; do
         continue
       fi
       added=${new:${#old}}
+      # One successor per record: a second line would make the history ambiguous.
+      if [ "$(printf '%s\n' "$new" | grep -c '^Superseded by:' || true)" -gt 1 ]; then
+        fail "$a: more than one 'Superseded by:' line"
+        continue
+      fi
       while IFS= read -r line; do
         [ -n "$line" ] || continue
         target=$(printf '%s\n' "$line" | sed -nE 's/^Superseded by: `?(decisions\/[^` ]+)`?$/\1/p')
