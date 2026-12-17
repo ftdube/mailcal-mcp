@@ -24,7 +24,7 @@ required=$(awk '
 rows=$(awk '
   /^### Appendix A/ { in_a=1; next }
   in_a && /^#/ { in_a=0 }
-  in_a && /^\| `/ { print }
+  in_a && /^\|/ && !/^\| Module \|/ && !/^\|---/ { print }
 ' "$root/BRD.md")
 [ -n "$rows" ] || { echo "::error::no module rows parsed from BRD.md Appendix A"; exit 1; }
 
@@ -33,6 +33,7 @@ listed=
 while IFS= read -r row; do
   mod=$(printf '%s\n' "$row" | sed -nE 's/^\| `([^`]+)` \|.*/\1/p')
   reason=$(printf '%s\n' "$row" | awk -F'|' '{gsub(/^[ \t]+|[ \t]+$/, "", $3); print $3}')
+  if [ -z "$mod" ]; then echo "::error::Appendix A row names no module: $row"; err=1; continue; fi
   [ -n "$reason" ] || { echo "::error::Appendix A row for $mod has no reason"; err=1; }
   listed="$listed$mod"$'\n'
 done <<< "$rows"

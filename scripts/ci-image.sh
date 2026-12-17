@@ -16,8 +16,11 @@ tmp=$(mktemp -d)
 tmp_id=
 trap 'rm -rf "$tmp"; docker rm -f "$tmp_id" >/dev/null 2>&1 || true' EXIT
 tmp_id=$(docker create "$image")
-docker export "$tmp_id" | tar -tf - > "$tmp/files"
-if grep -qE '^(\./)?(usr/)?bin/(ba|da|a)?sh$' "$tmp/files"; then fail "image contains a shell"; fi
+docker export "$tmp_id" | tar -tvf - > "$tmp/files"
+# No shell, and nothing else to run either: the only executable regular file
+# allowed is the server itself, which catches every shell, not a list of names.
+extra=$(awk '$1 ~ /^-/ && $1 ~ /x/ { print $NF }' "$tmp/files" | grep -vxE '(\./)?mailcal-mcp' || true)
+[ -z "$extra" ] || fail "image holds executables besides the server: $(echo $extra)"
 
 docker cp "$tmp_id:/mailcal-mcp" "$tmp/mailcal-mcp"
 info=$(go version -m "$tmp/mailcal-mcp")

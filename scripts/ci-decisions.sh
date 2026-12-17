@@ -43,6 +43,8 @@ while IFS=$'\t' read -r status a b; do
           fail "$a: appended line is not 'Superseded by: <file>': $line"
         elif ! git cat-file -e "HEAD:$target" 2>/dev/null; then
           fail "$a: superseded by $target, which does not exist"
+        elif [ "$target" = "$a" ]; then
+          fail "$a: a record cannot supersede itself"
         elif [[ $(basename "$target") < $(basename "$a") ]]; then
           fail "$a: superseded by $target, which is earlier"
         fi
