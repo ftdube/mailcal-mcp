@@ -346,9 +346,9 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-DATA-1 | The only file the server writes SHALL be `STATE_PATH/tokens.json`. | File-writing calls outside `internal/tokenstore` fail lint; `_test.go` files are excluded. | `.golangci.yml` (`forbidigo`) |
+| NFR-DATA-1 | The only files the server writes SHALL be `STATE_PATH/tokens.json` and the temporary file `FR-TOK-3` renames onto it. | File-writing calls outside `internal/tokenstore` fail lint; `_test.go` files are excluded. | `.golangci.yml` (`forbidigo`) |
 | NFR-DATA-2 | Mail and calendar content SHALL live only in memory for the duration of one call; nothing is cached across calls. | Two identical calls each reach the fake provider. | `internal/tools` test |
-| NFR-DATA-3 | No log line SHALL contain a body, subject, sender, query text, message id or token. | Calls with canary strings in every field and token produce logs containing none of them. | `internal/tools` test |
+| NFR-DATA-3 | No log line SHALL contain a body, subject, sender, query text, message id or token; a recovered panic SHALL log its stack but never its value. | Calls with canary strings in every field and token produce logs containing none of them; a fake provider panicking with a canary value logs a stack without it. | `internal/tools` test |
 | NFR-DATA-4 | No error, returned or logged, SHALL wrap a provider response body. | A fake provider error body holding a canary yields errors and logs without it. | `internal/provider` test |
 
 ### 9.15 Configuration (`CFG`)
