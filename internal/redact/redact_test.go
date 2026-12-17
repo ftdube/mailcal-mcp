@@ -298,7 +298,7 @@ func TestGolden(t *testing.T) {
 		want := read(t, name+".golden")
 		got, _ := Redact(in, Defaults())
 		if *update {
-			if err := os.WriteFile(filepath.Join("testdata", name+".golden"), []byte(got), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join("testdata", name+".golden"), []byte(got), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -316,7 +316,7 @@ func TestGolden(t *testing.T) {
 
 func read(t *testing.T, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
+	b, err := os.ReadFile(filepath.Join("testdata", name)) // #nosec G304 -- fixed test fixtures
 	if err != nil {
 		t.Fatal(err)
 	}

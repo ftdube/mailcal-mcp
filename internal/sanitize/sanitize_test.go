@@ -258,7 +258,7 @@ func TestCSSUnits(t *testing.T) {
 }
 
 func TestField(t *testing.T) {
-	c := Field("  Re:​  see   https://evil.example/x?d=1 \n now ")
+	c := Field("  Re:\u200b  see   https://evil.example/x?d=1 \n now ")
 	if c.Text != "Re: see [link: evil.example] now" {
 		t.Errorf("Text %q", c.Text)
 	}

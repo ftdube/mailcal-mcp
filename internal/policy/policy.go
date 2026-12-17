@@ -28,6 +28,7 @@ const (
 	EmailDrop       = "drop"
 )
 
+// Policy is the validated withhold policy.
 type Policy struct {
 	Withhold  []Rule
 	Calendar  Calendar
@@ -35,22 +36,26 @@ type Policy struct {
 	Limits    Limits
 }
 
+// Rule withholds mail from its sender domains or with a matching subject.
 type Rule struct {
 	Category        string
 	SenderDomains   []string
 	SubjectPatterns []*regexp.Regexp
 }
 
+// Calendar names the calendars read and the event titles shown only as busy.
 type Calendar struct {
 	Calendars             []CalendarRef
 	WithholdTitlePatterns []*regexp.Regexp
 }
 
+// CalendarRef maps a provider calendar ID to the name shown.
 type CalendarRef struct {
 	ID   string `yaml:"id"`
 	Name string `yaml:"name"`
 }
 
+// Redaction holds the detector toggles the policy may set.
 type Redaction struct {
 	Phone           bool
 	LongNumbers     bool
@@ -58,6 +63,7 @@ type Redaction struct {
 	EmailAddresses  string
 }
 
+// Limits bounds body length, list size and date range.
 type Limits struct {
 	BodyChars int
 	ListMax   int
@@ -90,7 +96,7 @@ type rawPolicy struct {
 
 // Load reads and validates the policy at path. It is called once, at startup.
 func Load(path string, log *slog.Logger) (*Policy, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- the operator configures this path; no tool input reaches it
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
@@ -115,10 +121,10 @@ func Parse(data []byte, log *slog.Logger) (*Policy, error) {
 	for i, r := range raw.Withhold {
 		where := fmt.Sprintf("withhold[%d]", i)
 		cat := strings.TrimSpace(r.Category)
-		switch {
-		case cat == "":
+		switch cat {
+		case "":
 			errs = append(errs, fmt.Errorf("%s.category: required", where))
-		case cat == Unverified:
+		case Unverified:
 			errs = append(errs, fmt.Errorf("%s.category: %q is reserved", where, Unverified))
 		}
 		rule := Rule{Category: cat}
@@ -191,12 +197,12 @@ func setBool(dst *bool, v *bool) {
 	}
 }
 
-func setLimit(dst *int, v *int, name string, max int, errs []error) []error {
+func setLimit(dst *int, v *int, name string, upper int, errs []error) []error {
 	if v == nil {
 		return errs
 	}
-	if *v < 1 || *v > max {
-		return append(errs, fmt.Errorf("%s: %d is outside 1–%d", name, *v, max))
+	if *v < 1 || *v > upper {
+		return append(errs, fmt.Errorf("%s: %d is outside 1–%d", name, *v, upper))
 	}
 	*dst = *v
 	return errs
