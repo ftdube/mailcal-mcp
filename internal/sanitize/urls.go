@@ -3,6 +3,7 @@ package sanitize
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -36,7 +37,7 @@ func replaceURLs(s string, re *regexp.Regexp, host func(string) string, standalo
 	protected := Placeholder.FindAllStringIndex(s, -1)
 	for _, m := range re.FindAllStringIndex(s, -1) {
 		start, end := m[0], m[1]
-		if start < last || overlaps(protected, start, end) {
+		if start < last || Overlaps(protected, start, end) {
 			continue
 		}
 		if standalone && start > 0 {
@@ -96,11 +97,9 @@ func cleanHost(h string) string {
 	}, h)
 }
 
-func overlaps(spans [][]int, start, end int) bool {
-	for _, sp := range spans {
-		if start < sp[1] && sp[0] < end {
-			return true
-		}
-	}
-	return false
+// Overlaps reports whether [start, end) meets any of spans, which must be
+// sorted and disjoint, as FindAllStringIndex returns them.
+func Overlaps(spans [][]int, start, end int) bool {
+	i, _ := slices.BinarySearchFunc(spans, start, func(sp []int, t int) int { return sp[1] - t - 1 })
+	return i < len(spans) && spans[i][0] < end
 }

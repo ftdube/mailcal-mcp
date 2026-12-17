@@ -214,7 +214,7 @@ func FuzzBody(f *testing.F) {
 		}
 		if m := barehostURL.FindAllStringIndex(c.Text, -1); m != nil {
 			for _, sp := range m {
-				if !overlaps(Placeholder.FindAllStringIndex(c.Text, -1), sp[0], sp[1]) && strings.Contains(c.Text[sp[0]:sp[1]], "/") {
+				if !Overlaps(Placeholder.FindAllStringIndex(c.Text, -1), sp[0], sp[1]) && strings.Contains(c.Text[sp[0]:sp[1]], "/") {
 					prev := ""
 					if sp[0] > 0 {
 						prev = c.Text[sp[0]-1 : sp[0]]

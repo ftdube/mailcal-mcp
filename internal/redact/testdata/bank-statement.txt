@@ -1,0 +1,20 @@
+Your monthly statement is ready
+
+Hello Jean Tremblay,
+
+Your statement for the period ending March 31 is now available.
+
+Account holder: Jean Tremblay
+Account number: 004-12345-6789012
+Transit: 12345-003
+Card on file: 4532 0151 1283 0366
+IBAN for international transfers: GB82 WEST 1234 5698 7654 32
+Mailing address: 4500, rue Sainte-Catherine Ouest, app. 12, Montréal (Québec) H3Z 1R9
+Phone on file: (514) 555-0199
+Email on file: jean.tremblay@mail.example
+
+Opening balance: 2,431.18
+Closing balance: 1,977.42
+
+Questions? Call 1-800-555-0123 ext. 4 or write to support@bank.example.
+Reference: 20240331774413
