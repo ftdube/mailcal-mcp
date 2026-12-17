@@ -331,15 +331,16 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 |---|---|---|---|
 | FR-OBS-1 | `GET /health` SHALL return 200 with exactly `{"status":"ok"}`, revealing nothing of the configuration. | Body asserted. | `cmd/mailcal-mcp` test |
 | FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text format on `METRICS_ADDR` only, a listener that serves no other path. | Scraped in a test; any other path on it returns 404. | `internal/metrics` test |
-| NFR-OBS-1 | `mail_tool_calls_total{tool}` SHALL count calls. | Incremented per call. | `internal/metrics` test |
+| NFR-OBS-1 | `mail_tool_calls_total{tool,result}` SHALL count calls, `result` being `ok`, `error` or `busy`. | Each value asserted, `busy` under `NFR-PROV-1`. | `internal/metrics` test |
 | NFR-OBS-2 | `mail_tool_seconds{tool}` SHALL be a histogram of call duration. | Observed per call. | `internal/metrics` test |
 | NFR-OBS-3 | `mail_redactions_total{kind}` SHALL count placeholders by kind. | Matches the `FR-RED-4` counts. | `internal/metrics` test |
 | NFR-OBS-4 | `mail_withheld_total{category}` SHALL count withheld items. | Incremented per withheld item. | `internal/metrics` test |
 | NFR-OBS-5 | `mail_injection_flags_total` SHALL count flagged items. | See `FR-INJ-3`. | `internal/metrics` test |
 | NFR-OBS-6 | `mail_provider_errors_total{provider}` SHALL count failed provider requests. | Incremented on a fake 500. | `internal/metrics` test |
-| NFR-OBS-7 | `mail_token_refresh_total{provider,result}` SHALL count refreshes, `result` being `ok` or `error`. | Both values asserted. | `internal/metrics` test |
-| NFR-OBS-8 | Every label SHALL take its values from a fixed set: tool names, placeholder kinds, policy categories and the built-in `unverified` (`FR-POL-5`), provider names, `ok`, `error` and `invalid_grant`. | A test enumerates label values after exercising every path. | `internal/metrics` test |
+| NFR-OBS-7 | `mail_token_refresh_total{provider,result}` SHALL count refreshes, `result` being `ok`, `error` or `invalid_grant`. | Each value asserted. | `internal/metrics` test |
+| NFR-OBS-8 | Every label SHALL take its values from a fixed set: tool names, placeholder kinds, policy categories and the built-in `unverified` (`FR-POL-5`), provider names, `ok`, `error`, `busy`, `invalid_grant`, `401` and `403`. | A test enumerates label values after exercising every path. | `internal/metrics` test |
 | NFR-OBS-9 | Each tool call SHALL write one JSON audit line to stdout: tool, account, returned, withheld, redactions by kind, injection flags, query length, result and duration. | Line parsed and fields asserted. | `internal/tools` test |
+| NFR-OBS-10 | `mail_auth_failures_total{status}` SHALL count rejected requests, `status` being `401` or `403`. | Incremented by a missing token, an invalid token and an unlisted `sub`. | `internal/auth` test |
 
 ### 9.14 Data Handling (`DATA`)
 
@@ -492,7 +493,7 @@ The threat model is §2.2, and each defence is a requirement area; secrets scann
 
 ## 13. Observability
 
-The metrics, their types and labels are `NFR-OBS-1` to `NFR-OBS-8`; the audit line is `NFR-OBS-9`, and `NFR-DATA-3` lists what it never carries.
+The metrics, their types and labels are `NFR-OBS-1` to `NFR-OBS-8` and `NFR-OBS-10`; the audit line is `NFR-OBS-9`, and `NFR-DATA-3` lists what it never carries.
 
 ## 14. Appendices
 
