@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run every native fuzz target for a short smoke run. go test accepts one
 # -fuzz target per package invocation, so targets are discovered and run singly.
+# REQUIRE_TARGETS=1 fails a run that finds none (NFR-CI-6), so a renamed or
+# deleted target cannot turn the job into a silent pass.
 set -euo pipefail
 
 fuzztime=${FUZZTIME:-30s}
@@ -14,4 +16,7 @@ while IFS= read -r file; do
     echo "::endgroup::"
   done
 done < <(git ls-files '*_test.go')
-[ "$found" -eq 1 ] || echo "no fuzz targets yet"
+if [ "$found" -eq 0 ]; then
+  if [ "${REQUIRE_TARGETS:-0}" = 1 ]; then echo "::error::no fuzz targets found"; exit 1; fi
+  echo "no fuzz targets yet"
+fi

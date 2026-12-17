@@ -17,6 +17,6 @@ What an outside contributor must follow that CI does not enforce:
 
 - Branch from `main` as `feature/<name>`, `fix/<name>` or `docs/<name>`, then open a pull request.
 - Never commit secrets. A pushed secret is public: rotate it, since rewriting history does not take it back.
-- No personal identifiers (domains, hostnames, usernames, emails, IPs) or personal infrastructure in any file except the repository's ownership metadata (`.github/CODEOWNERS`, `LICENSE`, the preset `renovate.json` extends); deployment specifics arrive through environment and config.
+- No personal identifiers (domains, hostnames, usernames, emails, IPs) or personal infrastructure in any file except the repository's ownership metadata (`.github/CODEOWNERS`, `LICENSE`, the preset `renovate.json5` extends); deployment specifics arrive through environment and config.
 - This file holds only hard rules and non-obvious gotchas, under 1,600 tokens (words × 1.33).
 - Code comments only when the why is non-obvious.

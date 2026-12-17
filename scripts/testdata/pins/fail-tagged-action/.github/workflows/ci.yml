@@ -1,0 +1,6 @@
+jobs:
+  a:
+    steps:
+      - uses: actions/checkout@v7 # v7
+      - uses: ./local-action
+      - uses: docker://alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

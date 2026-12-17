@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# BRD: NFR-SUP-3
 # Assert that go.mod's toolchain, the Dockerfile's builder image and the go
 # running this CI job are one version. Call from every job that sets up go: a
 # guard in one job leaves the others free to drift and still report green.
