@@ -1,0 +1,6 @@
+mode: atomic
+example.com/m/internal/redact/r.go:1.1,2.2 9 1
+example.com/m/internal/redact/r.go:3.1,4.2 1 0
+example.com/m/internal/redact/sub/s.go:1.1,2.2 50 0
+example.com/m/internal/policy/p.go:1.1,2.2 8 1
+example.com/m/internal/policy/p.go:3.1,4.2 2 0

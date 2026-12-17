@@ -1,8 +1,10 @@
+# BRD: NFR-CI-3
 version: "2"
 linters:
   default: standard
   enable:
     - bodyclose
+    - forbidigo
     - gosec
     - noctx
     - revive

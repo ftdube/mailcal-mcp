@@ -1,3 +1,4 @@
+// BRD: NFR-SUP-5
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [

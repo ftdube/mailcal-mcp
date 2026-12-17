@@ -378,7 +378,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | NFR-SUP-2 | `govulncheck` SHALL report no vulnerability reachable from the code. | The job fails otherwise. | `.github/workflows/ci.yml` (`vulncheck`) |
 | NFR-SUP-3 | `go.mod`'s `toolchain`, the Dockerfile's builder image and CI's Go SHALL be one version. | The script fails on any difference. | `scripts/ci-go-matches-dockerfile.sh` |
 | NFR-SUP-4 | Every Dockerfile `FROM` SHALL be pinned by digest and every workflow action by commit SHA. | A check fails on an unpinned reference. | `scripts/ci-pins.sh`, `lint` job |
-| NFR-SUP-5 | Renovate SHALL tidy `go.mod` after updates and move the Go toolchain and the builder image in one pull request. | Configuration present. | `renovate.json` |
+| NFR-SUP-5 | Renovate SHALL tidy `go.mod` after updates and move the Go toolchain and the builder image in one pull request. | Configuration present. | `renovate.json5` |
 
 ### 9.18 Build and Image (`BLD`)
 
