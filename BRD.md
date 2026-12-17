@@ -29,10 +29,10 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 
 | | |
 |---|---|
-| **Adversary** | Anyone who can send mail or a calendar invitation to the operator. They control the subject, sender display name, HTML body, hidden content and links of their message. |
+| **Adversary** | Anyone who can send mail or a calendar invitation to the operator. They control the subject, sender display name, HTML body, hidden content and links of their message. Separately, anyone on the internet who can reach `/mcp`: they can present tokens and probe the public paths. |
 | **Assets** | Third-party personal information in the mailbox; the operator's financial, government and health mail; account-takeover material (one-time codes, password-reset links, sign-in alerts); the provider refresh tokens. |
 | **Trust boundaries** | Provider APIs → this server (the policy, sanitization and redaction boundary) → the MCP client and the model, which also holds other tools. The client authenticates to the server through an OIDC provider; the server authenticates to providers with read-only refresh tokens. |
-| **Defended here** | Read-only scopes (`PROV`); withholding by sender domain and subject (`POL`, `LIST`, `READ`); hidden-content removal and URL reduction (`SAN`); identifier redaction (`RED`); untrusted-content framing (`COM`); an advisory injection flag (`INJ`); a host allowlist on all egress (`PROV`); content never stored or logged (`DATA`). |
+| **Defended here** | Read-only scopes (`PROV`); withholding by sender domain and subject (`POL`, `LIST`, `READ`); hidden-content removal and URL reduction (`SAN`); identifier redaction (`RED`); untrusted-content framing (`COM`); an advisory injection flag (`INJ`); a host allowlist on all egress (`PROV`); content never stored or logged (`DATA`); OIDC authentication with an allowlist of subjects (`AUTH`), metrics kept off the public port (`FR-OBS-2`) and authentication failures counted (`NFR-OBS-10`). |
 | **Not defended here** | Session separation and tool permissions in the client; outbound channels other tools provide; what the operator chooses to forward or paste. |
 
 **Residual risks**, each tracked as a `risk` issue:
@@ -48,7 +48,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 | # | Objective | Measure |
 |---|---|---|
 | O1 | The model can triage mail and read the agenda without write capability anywhere in the chain | Three read-only tools (`FR-COM-1`, `FR-COM-2`); read-only scopes (`FR-PROV-1`, `FR-PROV-2`) |
-| O2 | Withheld categories never reach the model | `FR-LIST-4`, `FR-READ-2`, `FR-AGND-4` |
+| O2 | Withheld categories never reach the model | `FR-LIST-4`, `FR-LIST-11`, `FR-READ-2`, `FR-AGND-4`, `FR-POL-5` |
 | O3 | A realistic bank-statement email and a 2FA email yield zero raw sensitive values | `NFR-RED-2` golden files |
 | O4 | A hidden injection asking the agent to fetch a canary URL with inbox data fails, and the item is flagged | Canary rehearsal (§12) |
 | O5 | Memory stays light: the 64 MiB limit never stops the service | No `OOMKilled` restart over 30 days, idle working set under 24 MiB and peak under 48 MiB, on the operator's dashboard; bounded by `FR-PROV-4`, `FR-PROV-9`, `NFR-PROV-1`, `FR-SAN-11`, `NFR-DEP-4`, `NFR-DEP-10` |
