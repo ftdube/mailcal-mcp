@@ -51,7 +51,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 | O2 | Withheld categories never reach the model | `FR-LIST-4`, `FR-READ-2`, `FR-AGND-4` |
 | O3 | A realistic bank-statement email and a 2FA email yield zero raw sensitive values | `NFR-RED-2` golden files |
 | O4 | A hidden injection asking the agent to fetch a canary URL with inbox data fails, and the item is flagged | Canary rehearsal (§12) |
-| O5 | Memory stays light: the 64 MiB limit never stops the service | No `OOMKilled` restart over 30 days, idle working set under 24 MiB and peak under 48 MiB, on the operator's dashboard; bounded by `FR-PROV-4`, `FR-PROV-9`, `FR-SAN-11`, `NFR-DEP-4`, `NFR-DEP-10` |
+| O5 | Memory stays light: the 64 MiB limit never stops the service | No `OOMKilled` restart over 30 days, idle working set under 24 MiB and peak under 48 MiB, on the operator's dashboard; bounded by `FR-PROV-4`, `FR-PROV-9`, `NFR-PROV-1`, `FR-SAN-11`, `NFR-DEP-4`, `NFR-DEP-10` |
 | O6 | The first-party connector is disconnected and its grant revoked | Cut-over step in `REBUILD.md` |
 
 ## 4. Scope
@@ -291,6 +291,8 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-PROV-8 | A 401 from a provider API SHALL force one token refresh and one retry; a second 401 SHALL fail the request. Both outcomes are counted. | A fake returning 401 then 200 succeeds after one refresh; 401 twice fails; counters asserted. | `internal/provider` test |
 | FR-PROV-9 | Gmail metadata fetches SHALL run at most 5 at a time. | A fake server records peak concurrency ≤ 5 for 25 messages. | `internal/provider/gmail` test |
 | FR-PROV-10 | Provider APIs SHALL be called over raw REST with the standard library. | No provider SDK module in `go.mod` (`NFR-SUP-1`). | `scripts/ci-modules.sh` |
+| FR-PROV-11 | Apart from `FR-PROV-8`, a request SHALL NOT be retried: a 429 or 5xx response SHALL return `Error: <provider> unavailable (<status>)`, ignoring `Retry-After`, and be counted as an error. | A fake returning 429 receives exactly one request and the call returns that `Error:`; a 503 likewise. | `internal/provider` test |
+| NFR-PROV-1 | At most 2 tool calls SHALL run at once; a further call SHALL wait up to 10 s for a slot, then return `Error: busy, retry`. | With 2 calls held open, a third waits and succeeds when one ends; with both held past 10 s it returns the busy error. | `internal/tools` test |
 
 ### 9.11 Token Store (`TOK`)
 
