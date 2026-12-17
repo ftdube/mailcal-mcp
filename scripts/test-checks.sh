@@ -57,7 +57,7 @@ decisions_case() { # decisions_case pass|fail NAME SHELL-SNIPPET
     eval "$3"
     git add -A && git commit -qm change --allow-empty
   )
-  expect "$1" "decisions/$2" "$here/ci-decisions.sh" "$(git -C "$repo" rev-parse HEAD~1)" --root "$repo"
+  expect "$1" "decisions/$2" "$here/ci-decisions.sh" "${4:-$(git -C "$repo" rev-parse HEAD~1)}" --root "$repo"
   rm -rf "$repo"
 }
 decisions_case pass add-record 'printf "# 2026-01-03: Three\n" > decisions/2026-01-03-three.md'
@@ -71,6 +71,7 @@ decisions_case fail superseded-by-itself 'printf "\nSuperseded by: decisions/202
 decisions_case fail superseded-by-missing 'printf "\nSuperseded by: decisions/2026-02-01-none.md\n" >> decisions/2026-01-01-one.md'
 decisions_case fail appended-other-text 'printf "\nAn afterthought.\n" >> decisions/2026-01-01-one.md'
 decisions_case fail empty-directory 'git rm -q decisions/*.md'
+decisions_case fail unknown-base 'true' 0000000000000000000000000000000000000000
 
 rm -f /tmp/check-out.$$
 [ $runs -gt 0 ] || { echo "no check fixtures found"; exit 1; }

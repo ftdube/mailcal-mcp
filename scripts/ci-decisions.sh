@@ -13,6 +13,9 @@ root=.
 [ "${2:-}" = --root ] && root=$3
 cd "$root"
 
+# An unresolvable base would make the diff below empty and the check pass.
+git cat-file -e "$base^{commit}" 2>/dev/null || { echo "::error::base $base is not a commit in this checkout"; exit 1; }
+
 name_re='^decisions/[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$'
 err=0
 fail() { echo "::error::$*"; err=1; }
@@ -23,6 +26,8 @@ for f in $all; do
   printf '%s\n' "$f" | grep -qE "$name_re" || fail "$f: name is not decisions/YYYY-MM-DD-slug.md"
 done
 
+# Captured first: a failing diff inside process substitution would go unnoticed.
+changes=$(git diff --name-status -M "$base" HEAD -- decisions/)
 while IFS=$'\t' read -r status a b; do
   [ -n "$status" ] || continue
   case $status in
@@ -54,7 +59,7 @@ while IFS=$'\t' read -r status a b; do
     R*|C*) fail "$a -> $b: decision renamed or copied; decisions are append-only" ;;
     *) fail "$a: change of type $status; decisions are append-only" ;;
   esac
-done < <(git diff --name-status -M "$base" HEAD -- decisions/)
+done <<< "$changes"
 
 [ $err -eq 0 ] && echo "$(printf '%s\n' "$all" | wc -l | tr -d ' ') decision records, append-only since $(git rev-parse --short "$base")"
 exit $err
