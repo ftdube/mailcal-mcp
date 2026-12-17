@@ -242,7 +242,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-RED-1 | Detectors SHALL run in the order `FR-RED-6` to `FR-RED-21`: checksummed and keyword-gated before broad ones. | A Luhn-valid card number becomes `[CARD]`, never `[NUMBER]`. | `internal/redact` test |
+| FR-RED-1 | Detectors SHALL run in this order: `FR-RED-6`, `FR-RED-21`, `FR-RED-7` to `FR-RED-10`, `FR-RED-22`, then `FR-RED-11` to `FR-RED-20`; email addresses and checksummed or keyword-gated detectors run before broad ones. | A Luhn-valid card number becomes `[CARD]`, never `[NUMBER]`; `jean.tremblay5145550199@gmail.example` becomes one `[EMAIL@gmail.example]`, with no `[PHONE]` inside. | `internal/redact` test |
 | FR-RED-2 | Replacement SHALL proceed from the end of the text backwards so earlier offsets stay valid. | Several adjacent matches of different kinds are replaced correctly. | `internal/redact` test |
 | FR-RED-3 | Text inside an existing placeholder, `[link: <host>]` included, SHALL never be redacted again. | `Redact(Redact(x)) == Redact(x)` over the test corpus; `[link: a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6.example]` is unchanged. | `internal/redact` test |
 | FR-RED-4 | Redaction SHALL return a count per placeholder kind. | Counts asserted on a mixed fixture. | `internal/redact` test |
@@ -263,6 +263,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-RED-19 | A NANP phone number, with optional `+1`, separators and an `ext`, `x` or `poste` extension, SHALL become `[PHONE]` when `phone` is on. | "(514) 555-0199 poste 12" redacted; with the toggle off it is left. | `internal/redact` table test |
 | FR-RED-20 | A remaining run of 10 or more digits SHALL become `[NUMBER]` when `long_numbers` is on. | A 12-digit reference redacted; with the toggle off it is left. | `internal/redact` table test |
 | FR-RED-21 | An email address SHALL become `[EMAIL@<domain>]`, or `[EMAIL]` when `email_addresses` is `drop`. | Both modes asserted. | `internal/redact` table test |
+| FR-RED-22 | Nine digits as `ddd-dd-dddd` or contiguous, after a US social-security keyword ("SSN", "social security"), SHALL become `[SSN]`. | "SSN: 123-45-6789" redacted; the same digits without the keyword not. | `internal/redact` table test |
 | NFR-RED-1 | Redaction SHALL be deterministic and use no model. | Same input, same output; `go.mod` holds no ML module (`NFR-SUP-1`). | `internal/redact` test |
 | NFR-RED-2 | A realistic bank-statement email and a 2FA email SHALL yield zero raw sensitive values. | Golden files compared exactly; a scan of each output for every seeded value finds none. | `internal/redact` golden tests |
 | NFR-RED-3 | Redaction SHALL never panic, SHALL emit valid UTF-8, and its output SHALL hold no maximal 13–19-digit run that passes Luhn. | A native fuzz target asserts the invariants. | `internal/redact` fuzz target |
