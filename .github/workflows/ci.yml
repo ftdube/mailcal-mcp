@@ -111,8 +111,14 @@ jobs:
         with:
           go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
-      - run: go test -race -cover ./...
+      - run: go test -race -coverprofile=cover.out ./...
+      # NFR-CI-5 also names internal/auth and internal/tokenstore; they join
+      # this list when their packages land.
+      - run: scripts/ci-coverage.sh cover.out internal/redact internal/sanitize internal/policy
+        env:
+          MIN: 90
 
+  # BRD: NFR-CI-6
   fuzz:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -128,6 +134,7 @@ jobs:
       - run: scripts/ci-fuzz.sh
         env:
           FUZZTIME: 30s
+          REQUIRE_TARGETS: 1
 
   # BRD: NFR-SUP-2
   vulncheck:
