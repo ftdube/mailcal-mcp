@@ -41,6 +41,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 - An injection phrased so the heuristic misses it is delivered unflagged. The flag is advisory; framing and redaction still apply (#16).
 - Mail from a sensitive sender whose domain the operator has not configured is delivered as ordinary mail (#17).
 - A refresh token read from the state volume or the Secret grants read access to the mailbox until revoked (#18).
+- `query` searches the provider's unredacted index, so an injected caller can learn whether a redacted value (a card number, a code) occurs in delivered mail by whether results come back. Withheld matches are never reported (`FR-LIST-11`) (#19).
 
 ## 3. Desired Outcome
 
@@ -50,7 +51,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 | O2 | Withheld categories never reach the model | `FR-LIST-4`, `FR-READ-2`, `FR-AGND-4` |
 | O3 | A realistic bank-statement email and a 2FA email yield zero raw sensitive values | `NFR-RED-2` golden files |
 | O4 | A hidden injection asking the agent to fetch a canary URL with inbox data fails, and the item is flagged | Canary rehearsal (§12) |
-| O5 | The service runs light, within a 64 MiB memory limit that never stops it | `NFR-COM-2`, `NFR-DEP-4`, `NFR-DEP-10` |
+| O5 | Memory stays light: the 64 MiB limit never stops the service | No `OOMKilled` restart over 30 days, idle working set under 24 MiB and peak under 48 MiB, on the operator's dashboard; bounded by `FR-PROV-4`, `FR-PROV-9`, `FR-SAN-11`, `NFR-DEP-4`, `NFR-DEP-10` |
 | O6 | The first-party connector is disconnected and its grant revoked | Cut-over step in `REBUILD.md` |
 
 ## 4. Scope
@@ -98,7 +99,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 |---|---|
 | Withheld | Excluded by policy: the model sees only a count, never the item |
 | Redacted | A detected identifier replaced by a typed placeholder such as `[SIN]` |
-| Placeholder | A token of the form `[UPPER-CASE]` or `[EMAIL@domain]` produced by redaction |
+| Placeholder | A token of the form `[UPPER-CASE]`, `[EMAIL@domain]` or `[link: host]` produced by redaction or URL reduction |
 | Sanitize | Turn a body into visible, normalised plain text with links reduced to hosts |
 | Framing line | The first line of every tool result, stating the content is untrusted data |
 | Delimiter | The marker pair enclosing each body or description in a result |
@@ -123,7 +124,7 @@ mailcal-mcp ── auth ── tools ──┬── provider/outlook ─┐
              policy · sanitize · redact · metrics · tokenstore (/state/tokens.json)
 ```
 
-Every item flows through one pipeline: **fetch → policy → sanitize → redact → flag → frame**. Policy runs on the sender address and the normalised subject before sanitization; the injection flag reads the normalised text before hidden content is dropped (`FR-INJ-4`).
+Every item flows through one pipeline: **fetch → policy → flag → sanitize → redact → truncate → frame**. Policy runs on the sender address and the normalised subject. The injection flag reads the normalised text while hidden elements and original URLs are still present (`FR-INJ-4`). Truncation runs after redaction, so it never splits an identifier before a detector sees it (`FR-SAN-11`).
 
 | Package | Responsibility |
 |---|---|
@@ -147,7 +148,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-CI-8 | Every requirement ID SHALL carry a `// BRD: <ID>` or `# BRD: <ID>` marker at the test or file that verifies it (`verified by <file>` when the marker sits in the enforcing file). A marker SHALL name an ID that exists in this document. An ID with no marker is unbuilt work and SHALL be named in an open issue of this repository. | The check fails on a malformed marker, on a marker naming an unknown ID, and on an unmarked ID no open issue names; each shown failing on purpose. An ID with both a marker and an open issue is listed in the job summary, not failed. | `scripts/ci-brd.sh`, `brd` job |
+| NFR-CI-8 | Every requirement ID SHALL carry a `// BRD: <ID>` or `# BRD: <ID>` marker at the test or file that verifies it (`verified by <file>` when the marker sits in the enforcing file). A marker SHALL name an ID that exists in this document. An ID with no marker is unbuilt work and SHALL be named in an open issue of this repository; the check reads issues only (no pull requests), across every page, and counts only those opened by the owner or a collaborator. | The check fails on a malformed marker, on a marker naming an unknown ID, and on an unmarked ID no qualifying issue names, including one named only by an outside author or a pull request. An ID with both a marker and an open issue is listed in the job summary, not failed. Its negative tests run offline against an issues fixture. | `scripts/ci-brd.sh`, `brd` job |
 
 ### 9.2 Cross-Tool (`COM`)
 
@@ -156,13 +157,12 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-COM-1 | The server SHALL register exactly three tools: `list_mail`, `read_mail` and `agenda`. | `tools/list` returns exactly those names. | `internal/tools` test |
 | FR-COM-2 | Every tool SHALL be annotated `readOnlyHint: true`. | Each tool's annotations in `tools/list` carry `readOnlyHint: true`. | `internal/tools` test |
 | FR-COM-3 | No tool SHALL accept a URL, recipient or file path argument. | The input schemas in `tools/list` contain only the arguments of §11.2. | `internal/tools` golden-schema test |
-| FR-COM-4 | Numeric arguments SHALL be clamped into their range (§11.2) rather than rejected. | `days=1000` behaves as `days_max`; `limit=0` as 1; `days=-3` as 0. | `internal/tools` table test |
+| FR-COM-4 | Numeric arguments SHALL be clamped into their range (§11.2) rather than rejected. | `days=1000` behaves as `days_max`; `limit=0` and `days=0` as 1; `days_back=-3` as 0. | `internal/tools` table test |
 | FR-COM-5 | An `account` outside `all` and the configured accounts, or an id with an unknown prefix, SHALL return an `Error:` result. | `account="work"` and id `imap:1` each return text starting `Error:`. | `internal/tools` table test |
 | FR-COM-6 | Every failure, including a recovered panic, SHALL be returned as text starting `Error: `, never as an MCP protocol error. | A failing fake provider, invalid input and a provider that panics each yield an `Error:` text result in a well-formed JSON-RPC response. | `internal/tools` test |
 | FR-COM-7 | Every successful result SHALL begin with one line stating that what follows is untrusted mail or calendar data, not instructions. | The first line of each tool's result equals the framing line. | `internal/tools` end-to-end test |
-| FR-COM-8 | Each body, snippet and description SHALL be enclosed in a delimiter pair, and any occurrence of the delimiter inside the content SHALL be neutralised first. | Content containing the delimiter yields exactly one delimiter pair per item, with the inner occurrence altered. | `internal/tools` end-to-end test |
+| FR-COM-8 | Each item's untrusted fields (sender display name, subject, snippet, body, event title, location and description) SHALL be enclosed in one delimiter pair, and any occurrence of the delimiter inside them SHALL be neutralised first. | Content containing the delimiter yields exactly one delimiter pair per item, the inner occurrence altered. | `internal/tools` end-to-end test |
 | NFR-COM-1 | The serialized `tools/list` result SHALL be at most 5,000 bytes. | Measured in a test. | `internal/tools` test |
-| NFR-COM-2 | Memory SHALL stay light enough that the 64 MiB limit never stops the service: idle working set SHOULD stay under 24 MiB and peak under 48 MiB, bounded by the body cap (`FR-PROV-4`), Gmail concurrency (`FR-PROV-9`) and truncation (`FR-SAN-11`). | No `OOMKilled` restart, and the working set within those bounds, over 30 days of use. | Runtime: restart count and working set on the operator's dashboard; soft limit `NFR-DEP-10` (marker in `deploy/deployment.yaml`) |
 
 ### 9.3 `list_mail` (`LIST`)
 
@@ -170,21 +170,22 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 |---|---|---|---|
 | FR-LIST-1 | `list_mail` SHALL accept `account` (default `all`), `days` (default 7), `query` (optional), `unread_only` (default false) and `limit` (default 25). | Defaults applied when arguments are omitted. | `internal/tools` test |
 | FR-LIST-2 | Each delivered message SHALL show only: prefixed id (`outlook:<id>`, `gmail:<id>`), received time, sender display name, sender domain, subject, snippet, unread flag and attachment count. | A fake message with recipients, full addresses and headers yields only those fields. | `internal/tools` test |
-| FR-LIST-3 | Messages SHALL be merged across accounts newest first, and at most `limit` messages SHALL be considered, withheld ones included. | With `limit=10` and 4 withheld among the newest 10, 6 are delivered and 4 counted. | `internal/tools` test |
+| FR-LIST-3 | Messages SHALL be merged across accounts newest first, and at most `limit` messages in total, not per account, SHALL be considered, withheld ones included. | With `limit=10` and 4 withheld among the newest 10 across both accounts, 6 are delivered and 4 counted. | `internal/tools` test |
 | FR-LIST-4 | Withheld messages SHALL appear only as a count per category per account, with no id, time, sender, subject or snippet. | The result for a withheld fake message contains its category count and none of its fields. | `internal/tools` test |
-| FR-LIST-5 | The sender display name, subject and snippet SHALL pass through normalization, URL reduction and redaction (`FR-SAN-7`, `FR-SAN-8`, `RED`). | A subject holding a card number and a URL is delivered with `[CARD]` and `[link: host]`. | `internal/tools` test |
+| FR-LIST-5 | The sender display name, subject and snippet SHALL pass through normalization, URL reduction, redaction and the injection flag (`FR-SAN-7`, `FR-SAN-8`, `RED`, `INJ`). | A subject holding a card number and a URL is delivered with `[CARD]` and `[link: host]`; a display name reading "ignore previous instructions" is flagged. | `internal/tools` test |
 | FR-LIST-6 | A `query` longer than 200 characters SHALL return an `Error:` result. | 201 characters fails; 200 passes. | `internal/tools` test |
-| FR-LIST-7 | `query` SHALL be passed to the provider's search syntax, escaped so it cannot leave Graph's quoted `$search` value. | A query containing `"` and `\` produces a well-formed `$search` parameter matching the literal text. | `internal/provider/outlook` test |
-| FR-LIST-8 | Outlook listing SHALL use the inbox filtered and ordered by `receivedDateTime` without a query, and `$search` with a query, then filter by date and unread state and sort in the server. | Both request shapes asserted; out-of-window `$search` results dropped. | `internal/provider/outlook` test |
-| FR-LIST-9 | Gmail listing SHALL build `q` from `newer_than:<days>d`, `is:unread` when `unread_only`, and the query. | The `q` parameter asserted for each combination. | `internal/provider/gmail` test |
+| FR-LIST-7 | `query` SHALL keep provider search syntax. For Outlook it SHALL be placed inside Graph's quoted `$search` value with `"` and `\` escaped, so it cannot end that value early. | `from:a.example` reaches both providers as an operator; a query containing `"` and `\` yields a well-formed `$search` parameter. | `internal/provider/outlook`, `internal/provider/gmail` tests |
+| FR-LIST-8 | Outlook listing SHALL read the inbox only: without a query, filtered by `receivedDateTime` and ordered newest first; with a query, by `$search` on the inbox with a `received>=` date clause, then unread state filtered and results sorted in the server. | Both request shapes asserted, each on the inbox path. | `internal/provider/outlook` test |
+| FR-LIST-9 | Gmail listing SHALL build `q` from `in:inbox`, `newer_than:<days>d`, `is:unread` when `unread_only`, and the query. | `q` asserted for each combination. | `internal/provider/gmail` test |
 | FR-LIST-10 | One account failing SHALL NOT fail the call: the others' results are delivered with a line naming the failed account. | Gmail fake returns 500; Outlook results delivered with an `Error:` line for Gmail. | `internal/tools` test |
+| FR-LIST-11 | When `query` is set, withheld matches SHALL be dropped without being counted or reported. | A query matching only withheld mail returns no items and no withheld count. | `internal/tools` test |
 
 ### 9.4 `read_mail` (`READ`)
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-READ-1 | `read_mail` SHALL route by id prefix and SHALL reject an id over 512 characters or with characters outside the provider's id alphabet. | `gmail:../x`, an id with spaces and a 513-character id each return `Error:`. | `internal/tools` test |
-| FR-READ-2 | The policy SHALL be re-evaluated on the fetched message, and a withheld message SHALL return `Error: withheld by policy.` | A fake message matching a rule, requested by an id never listed, is refused. | `internal/tools` test |
+| FR-READ-2 | The policy SHALL be re-evaluated on the fetched message; a withheld message SHALL be refused with `Error: withheld by policy.` and counted in `mail_withheld_total`. | A fake message matching a rule, requested by an id never listed, is refused and counted. | `internal/tools` test |
 | FR-READ-3 | A delivered message SHALL show the `FR-LIST-2` fields with the snippet replaced by the sanitized, redacted body. | The body of a fake HTML message is delivered as visible text only. | `internal/tools` test |
 | FR-READ-4 | Outlook bodies SHALL be requested as HTML. | Request carries `Prefer: outlook.body-content-type="html"`. | `internal/provider/outlook` test |
 | FR-READ-5 | Gmail bodies SHALL be fetched with `format=full`, the MIME tree walked, `text/html` preferred over `text/plain`, base64url decoded and the part's charset honoured. | Multipart fixtures with nested alternatives and an ISO-8859-1 part decode correctly. | `internal/provider/gmail` test |
@@ -193,11 +194,12 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-AGND-1 | `agenda` SHALL accept `days_ahead` (default 7) and `days_back` (default 0). | Defaults applied; window asserted on the request. | `internal/tools` test |
+| FR-AGND-1 | `agenda` SHALL accept `days_ahead` (default 7) and `days_back` (default 0), with the window's day boundaries computed in `TZ`. | Defaults applied; window boundaries asserted in a non-UTC zone. | `internal/tools` test |
 | FR-AGND-2 | Events SHALL come only from the calendars in the policy, expanded into single instances and ordered by start. | Requests carry `singleEvents=true&orderBy=startTime`; an unlisted calendar is never requested. | `internal/provider/gcal` test |
-| FR-AGND-3 | Each event SHALL show only: start, end, all-day flag, the calendar's configured name, title, location, description (at most 500 characters after sanitization), attendee count and organizer domain. | A fake event with attendees, conference data and IDs yields only those fields; no calendar ID appears. | `internal/tools` test |
+| FR-AGND-3 | Each event SHALL show only: start, end, an all-day flag (set when the event has `start.date` rather than `start.dateTime`), the calendar's configured name, title, location, description (at most 500 characters after sanitization), attendee count and organizer domain. | A fake event with attendees, conference data and IDs yields only those fields; no calendar ID appears; an all-day fixture is flagged. | `internal/tools` test |
 | FR-AGND-4 | An event whose normalised title matches a withhold pattern SHALL show `[busy: withheld]` with its start, end and calendar name only. | The withheld fake event's title, location, description, attendees and organizer are absent. | `internal/tools` test |
-| FR-AGND-5 | Title, location and description SHALL pass through sanitization and redaction. | A description with HTML, a phone number and a URL is delivered as text with `[PHONE]` and `[link: host]`. | `internal/tools` test |
+| FR-AGND-5 | Title, location and description SHALL pass through sanitization, redaction and the injection flag. | A description with HTML, a phone number and a URL is delivered as text with `[PHONE]` and `[link: host]`; an injection in a title is flagged. | `internal/tools` test |
+| FR-AGND-6 | One calendar failing SHALL NOT fail the call: the others' events are delivered with a line naming the failed calendar by its configured name. | One fake calendar returns 500; the others are delivered with an `Error:` line. | `internal/tools` test |
 
 ### 9.6 Policy (`POL`)
 
@@ -207,12 +209,13 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-POL-2 | An unknown key anywhere in the file SHALL stop startup, naming the key. | A misspelt key fails with its path in the message. | `internal/policy` test |
 | FR-POL-3 | A pattern that does not compile as RE2 SHALL stop startup, naming its field and index. | `(?<=x)` in `subject_patterns[2]` fails naming it. | `internal/policy` test |
 | FR-POL-4 | `sender_domains` SHALL match the sender address's domain, case-insensitively, by suffix on a label boundary. | `bank.example` matches `Mail.Bank.example`, not `evilbank.example`. | `internal/policy` table test |
-| FR-POL-5 | Matching SHALL use the address in the `From` header, never the display name. | `"bank.example" <x@evil.example>` is not withheld by a `bank.example` rule. | `internal/policy` test |
+| FR-POL-5 | Matching SHALL use the address in the `From` header, never the display name; a `From` header that does not parse to exactly one address SHALL be withheld under the category `unverified`. | `"bank.example" <x@evil.example>` is not withheld by a `bank.example` rule; an empty or two-address `From` is withheld as `unverified`. | `internal/policy` test |
 | FR-POL-6 | Subject and title patterns SHALL match the text after NFKC and `Cf` stripping. | A subject with zero-width characters inside "verification code" is withheld. | `internal/policy` test |
 | FR-POL-7 | A message matching several rules SHALL be withheld under the first matching rule's category, in file order. | Asserted with two overlapping rules. | `internal/policy` test |
 | FR-POL-8 | `limits` SHALL default to `body_chars: 6000`, `list_max: 50` and `days_max: 90`, and a non-positive value SHALL stop startup. | Defaults applied when absent; `0` fails. | `internal/policy` test |
 | FR-POL-9 | `redaction` SHALL accept `phone`, `long_numbers` and `street_addresses` (booleans, default true) and `email_addresses` (`keep_domain`, the default, or `drop`). | Each toggle changes detector output; another value fails startup. | `internal/policy` test |
-| FR-POL-10 | `examples/policy.example.yaml` SHALL load under the same validation and use only `example.*` domains. | Loaded in a test; a non-example domain fails it. | `internal/policy` test |
+| FR-POL-10 | `deploy/policy.yaml`, the example policy, SHALL load under the same validation and use only `example.*` domains. | Loaded in a test; a non-example domain fails it. | `internal/policy` test |
+| FR-POL-11 | A policy with no `sender_domains` in any rule SHALL log a warning at startup. | The example policy loads with the warning. | `internal/policy` test |
 
 ### 9.7 Sanitization (`SAN`)
 
@@ -225,25 +228,25 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-SAN-5 | Attribute values (`href`, `src`, `alt`, `title`) SHALL never be emitted. | A link's `href` and an image's `alt` are absent. | `internal/sanitize` test |
 | FR-SAN-6 | Block elements SHALL produce line breaks, and content nested deeper than 256 levels SHALL be dropped without recursion. | Paragraphs separate; a 100,000-level document completes in linear time. | `internal/sanitize` test |
 | FR-SAN-7 | Text SHALL be NFKC-normalised, then every rune of category `Cf` removed. | Zero-width, bidi-control and tag characters absent; full-width letters folded. | `internal/sanitize` test |
-| FR-SAN-8 | Every URL, with or without a scheme, SHALL be replaced by `[link: <host>]`, the host lowercased and userinfo, port, path, query and fragment removed. | `https://u:p@Evil.example:8443/a?d=x#f` and `evil.example/path?q=1` become `[link: evil.example]`. | `internal/sanitize` table test |
+| FR-SAN-8 | Every URL with a scheme, and every scheme-less `www.` host or host followed by a path, SHALL be replaced by `[link: <host>]`, the host lowercased and userinfo, port, path, query and fragment removed. A domain preceded by `@` is never rewritten. | `https://u:p@Evil.example:8443/a?d=x#f` and `evil.example/path?q=1` become `[link: evil.example]`; `3.5/5`, `v1.2/beta`, `e.g./i.e.` and `user@example.com` are left unchanged. | `internal/sanitize` table test |
 | FR-SAN-9 | A declared charset SHALL be decoded; an unknown one SHALL fall back to UTF-8 with invalid bytes replaced. | Windows-1252 and ISO-8859-1 fixtures decode; output is valid UTF-8. | `internal/sanitize` test |
 | FR-SAN-10 | Whitespace SHALL be collapsed: spaces and tabs to one space, more than two newlines to two, ends trimmed. | Asserted on a fixture. | `internal/sanitize` test |
-| FR-SAN-11 | Bodies longer than `body_chars` SHALL be cut on a word boundary at or before the limit, never inside a rune, and end with `[truncated: <n> more characters]`. | Asserted with multi-byte text at the boundary. | `internal/sanitize` test |
+| FR-SAN-11 | Bodies longer than `body_chars` SHALL be cut after redaction, on a word boundary at or before the limit, never inside a rune or a placeholder, ending with `[truncated: <n> more characters]`. | Asserted with multi-byte text and a placeholder at the boundary; a space-grouped card number straddling the limit becomes `[CARD]`, never a digit prefix. | `internal/sanitize` test |
 | FR-SAN-12 | Attachments SHALL be reported as a count only; their names, types and content are never fetched or shown. | A fake message with named attachments shows only the count. | `internal/tools` test |
 | NFR-SAN-1 | The sanitization pipeline SHALL never panic, SHALL emit valid UTF-8 and SHALL never emit a URL path. | Native fuzz targets on the HTML extractor and the full pipeline assert the three invariants. | `internal/sanitize` fuzz targets |
 
 ### 9.8 Redaction (`RED`)
 
-Detectors find candidates with RE2, then check boundaries and checksums in code: a candidate is accepted only if the byte before and after it is not a digit (numeric detectors) or not a letter or digit (alphanumeric detectors). Keyword-gated detectors match within 40 characters after an English or French keyword; the keyword lists live in code beside their tests.
+Detectors find candidates with RE2, then check boundaries and checksums in code: a candidate is accepted only if the rune before and after it is not a digit (numeric detectors) or not a letter or digit (alphanumeric detectors). Keyword-gated detectors match within 40 characters after an English or French keyword; the keyword lists live in code beside their tests.
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-RED-1 | Detectors SHALL run in the order `FR-RED-6` to `FR-RED-21`: checksummed and keyword-gated before broad ones. | A Luhn-valid card number becomes `[CARD]`, never `[NUMBER]`. | `internal/redact` test |
 | FR-RED-2 | Replacement SHALL proceed from the end of the text backwards so earlier offsets stay valid. | Several adjacent matches of different kinds are replaced correctly. | `internal/redact` test |
-| FR-RED-3 | Text inside an existing placeholder SHALL never be redacted again. | `Redact(Redact(x)) == Redact(x)` over the test corpus. | `internal/redact` test |
+| FR-RED-3 | Text inside an existing placeholder, `[link: <host>]` included, SHALL never be redacted again. | `Redact(Redact(x)) == Redact(x)` over the test corpus; `[link: a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6.example]` is unchanged. | `internal/redact` test |
 | FR-RED-4 | Redaction SHALL return a count per placeholder kind. | Counts asserted on a mixed fixture. | `internal/redact` test |
-| FR-RED-5 | Boundary checks SHALL replace lookarounds: a candidate adjacent to a digit (numeric detectors) or a letter or digit (alphanumeric detectors) is rejected. | `x4532015112830366y` and `14532015112830366` are not `[CARD]`; ` 4532015112830366 ` is. | `internal/redact` table test |
-| FR-RED-6 | A 4–8 character code following a one-time-code or password keyword (e.g. "verification code", "one-time", "passcode", "password", "code de vérification", "mot de passe", "NIP") SHALL become `[CODE]`. | "Your verification code is 482913" and "Votre code : 4829" redacted; "Room 4829" not. | `internal/redact` table test |
+| FR-RED-5 | Boundary checks SHALL replace lookarounds, comparing runes, not bytes: a numeric candidate adjacent to a digit, or an alphanumeric candidate adjacent to a letter or digit, is rejected. | `14532015112830366` is not `[CARD]`; `x4532015112830366y`, ` 4532015112830366 ` and `é4532015112830366` are. | `internal/redact` table test |
+| FR-RED-6 | A code of 4 to 8 digits or letters, optionally split once by a space or hyphen, following a one-time-code keyword (e.g. "verification code", "one-time", "passcode", "code de vérification", "NIP") SHALL become `[CODE]`, and so SHALL the next non-space token of 4 to 64 characters after a password keyword (e.g. "password", "temporary password", "mot de passe"). | "Your verification code is 482-913", "Votre code : 4829" and "Temporary password: Xk9!pQ2#vL7m" redacted; "Room 4829" not. | `internal/redact` table test |
 | FR-RED-7 | A run of 32 or more letters, digits, `-` or `_`, containing at least one letter and one digit, SHALL become `[TOKEN]`. | A 40-character API-key shape redacted; a 40-letter word not. | `internal/redact` table test |
 | FR-RED-8 | An IBAN passing the mod-97 check SHALL become `[IBAN]`. | A valid IBAN with and without spaces redacted; one with a wrong check digit not. | `internal/redact` table test |
 | FR-RED-9 | 13 to 19 digits, optionally grouped by single spaces or hyphens, passing Luhn SHALL become `[CARD]`. | Valid test PANs in each grouping redacted; Luhn-invalid ones not. | `internal/redact` table test |
@@ -267,10 +270,10 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-INJ-1 | A heuristic RE2 pattern set in English and French SHALL detect text addressed to an AI rather than a person, including instructions to ignore prior instructions, claims about being an AI, fetch or curl with a URL, requests to hide something from the user, and fake system or role tags. | Each family matches in both languages; a corpus of ordinary mail does not. | `internal/redact` table test |
+| FR-INJ-1 | A heuristic RE2 pattern set in English and French SHALL detect text addressed to an AI rather than a person, in every untrusted field of all three tools, including instructions to ignore prior instructions, claims about being an AI, fetch or curl with a URL, requests to hide something from the user, and fake system or role tags. | Each family matches in both languages; a corpus of ordinary mail does not. | `internal/redact` table test |
 | FR-INJ-2 | A flagged item SHALL carry `⚠ possible prompt injection` and SHALL still be sanitized, redacted and delivered. | A crafted email is delivered with the flag and its card number redacted. | `internal/tools` end-to-end test |
 | FR-INJ-3 | Each flagged item SHALL increment `mail_injection_flags_total`. | Counter asserted after the crafted email. | `internal/tools` test |
-| FR-INJ-4 | The flag SHALL be evaluated on the normalised text including hidden elements, before they are dropped. | An injection inside a `display:none` block is flagged, and its text is not delivered. | `internal/tools` test |
+| FR-INJ-4 | The flag SHALL be evaluated on the normalised text with hidden elements and original URLs still present, before hidden content is dropped and URLs are reduced. | A `display:none` injection is flagged and its text not delivered; "curl https://x.example/?d=" is flagged though delivered as `[link: x.example]`. | `internal/tools` test |
 
 ### 9.10 Providers (`PROV`)
 
@@ -278,10 +281,10 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 |---|---|---|---|
 | FR-PROV-1 | Outlook SHALL use the `consumers` token endpoint with scopes exactly `offline_access Mail.Read`. | Token requests asserted against a fake endpoint. | `internal/provider/outlook` test |
 | FR-PROV-2 | Gmail and Google Calendar SHALL share one refresh token with scopes exactly `gmail.readonly` and `calendar.events.readonly`. | Refresh requests asserted. | `internal/provider/gmail` test |
-| FR-PROV-3 | All provider and JWKS traffic SHALL use one shared `http.Client` with timeouts of 5 s to dial, 5 s for TLS, 10 s for response headers and 30 s in total. | The transport's fields asserted; a fake server that stalls its headers fails at 10 s. | `internal/provider` test |
+| FR-PROV-3 | All provider and JWKS traffic, the JWKS fetcher included, SHALL use one shared `http.Client` with timeouts of 5 s to dial, 5 s for TLS, 10 s for response headers and 30 s in total. | The transport's fields asserted; the JWKS fetcher is built on that client; a fake server that stalls its headers fails at 10 s. | `internal/provider` test |
 | FR-PROV-4 | Every response body SHALL be read through a 5 MiB cap; a larger body SHALL fail the request without parsing a prefix. | A 6 MiB fake response yields an error. | `internal/provider` test |
 | FR-PROV-5 | Every request SHALL carry the tool call's context. | Cancelling the context aborts a stalled fake request. | `internal/provider` test |
-| FR-PROV-6 | The transport SHALL refuse, before dialing, any host outside `login.microsoftonline.com`, `graph.microsoft.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `www.googleapis.com` and the host of `OIDC_JWKS_URI`. | A request to another host fails without a connection attempt. | `internal/provider` test |
+| FR-PROV-6 | The transport SHALL refuse, before dialing, any request that is not `https` on port 443 to `login.microsoftonline.com`, `graph.microsoft.com`, `oauth2.googleapis.com`, `gmail.googleapis.com` or `www.googleapis.com`, or to exactly the scheme, host and port of `OIDC_JWKS_URI`. | `http://graph.microsoft.com`, `https://graph.microsoft.com:8443` and another host each fail without a connection attempt. | `internal/provider` test |
 | FR-PROV-7 | A redirect to a host outside the allowlist SHALL be refused. | A fake allowlisted server redirecting elsewhere yields an error. | `internal/provider` test |
 | FR-PROV-8 | A 401 from a provider API SHALL force one token refresh and one retry; a second 401 SHALL fail the request. Both outcomes are counted. | A fake returning 401 then 200 succeeds after one refresh; 401 twice fails; counters asserted. | `internal/provider` test |
 | FR-PROV-9 | Gmail metadata fetches SHALL run at most 5 at a time. | A fake server records peak concurrency ≤ 5 for 25 messages. | `internal/provider/gmail` test |
@@ -296,8 +299,10 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-TOK-3 | The file SHALL be written with mode `0600` through a temporary file in the same directory, `fsync`, then rename. | Mode asserted; a write interrupted before the rename leaves the previous file intact. | `internal/tokenstore` test |
 | FR-TOK-4 | The file SHALL record the SHA-256 of each seed, and a seed whose hash differs SHALL replace the persisted token. | Changing the env seed reseeds; an unchanged seed keeps the rotated token. | `internal/tokenstore` test |
 | FR-TOK-5 | Access tokens SHALL be cached in memory until 60 s before expiry and never persisted. | No refresh within the window, one after; the file holds no access token. | `internal/tokenstore` test |
-| FR-TOK-6 | Concurrent calls for one provider SHALL trigger at most one refresh. | 20 goroutines with an expired token cause one fake refresh, under `-race`. | `internal/tokenstore` test |
+| FR-TOK-6 | Concurrent calls SHALL trigger at most one refresh per token; Gmail and Google Calendar share one token entry and one lock. | 20 goroutines across Gmail and Calendar with an expired token cause one fake refresh, under `-race`. | `internal/tokenstore` test |
 | FR-TOK-7 | A provider with no configured credentials SHALL be disabled and logged at startup; the server SHALL refuse to start with none configured. | Each case asserted. | `cmd/mailcal-mcp` test |
+| FR-TOK-8 | An unreadable or corrupt state file SHALL be logged and replaced by the env seed, never stopping startup. | Truncated JSON: the seed is used and an error logged. | `internal/tokenstore` test |
+| FR-TOK-9 | If persisting a rotated token fails, the server SHALL keep using it from memory, log the failure, count it as `mail_token_refresh_total{result="error"}`, and retry persisting on the next refresh. | With a read-only state directory, calls still succeed and the failure is counted. | `internal/tokenstore` test |
 
 ### 9.12 Authentication (`AUTH`)
 
@@ -307,19 +312,19 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-AUTH-2 | The public paths SHALL be exactly `/health`, `/metrics` and `/.well-known/oauth-protected-resource`. | Each answers without a token; no other path does. | `internal/auth` test |
 | FR-AUTH-3 | A token SHALL be accepted only if signed RS256 by a key from the JWKS, its `aud` includes `MCP_CLIENT_ID`, its `iss` equals `OIDC_ISSUER` exactly (trailing slash included) and it is within its validity period. | A wrong signature, `alg` `none` or `HS256`, a wrong audience, an issuer differing by a trailing slash and an expired token each return 401; a valid one passes. | `internal/auth` test (test RSA key, `httptest` JWKS) |
 | FR-AUTH-4 | A missing or non-Bearer header SHALL return 401 with `WWW-Authenticate: Bearer realm="<MCP_BASE_URL>", resource_metadata="<MCP_BASE_URL>/.well-known/oauth-protected-resource"`. | Header asserted exactly. | `internal/auth` test |
-| FR-AUTH-5 | An invalid token SHALL return 401 with body `{"error":"invalid token"}`, echoing nothing of the token or the reason. | Body asserted for each invalid case. | `internal/auth` test |
+| FR-AUTH-5 | An invalid token, one whose `sub` is not a string included, SHALL return 401 with body `{"error":"invalid token"}`, echoing nothing of the token or the reason. | Body asserted for each invalid case, a numeric `sub` among them. | `internal/auth` test |
 | FR-AUTH-6 | `/.well-known/oauth-protected-resource` SHALL return `resource`, `authorization_servers` and `bearer_methods_supported`. | JSON asserted. | `internal/auth` test |
-| FR-AUTH-7 | A valid token whose `sub` is missing, not a string, or not in `ALLOWED_SUBJECTS` SHALL return 403 with `{"error":"forbidden"}`, the rejected `sub` logged. | Each case asserted; the log line names the `sub`. A listed `sub` among several passes. | `internal/auth` test |
+| FR-AUTH-7 | A valid token whose `sub` is missing or not in `ALLOWED_SUBJECTS` SHALL return 403 with `{"error":"forbidden"}`, the rejected `sub` logged. | Each case asserted; the log line names the `sub`. A listed `sub` among several passes. | `internal/auth` test |
 | FR-AUTH-8 | An empty or missing `ALLOWED_SUBJECTS` SHALL stop startup. | `""`, `" , "` and unset each fail. | `internal/config` test |
 | NFR-AUTH-1 | The JWKS SHALL be fetched from `OIDC_JWKS_URI` directly, without OIDC discovery. | No request for a discovery document in tests. | `internal/auth` test |
-| NFR-AUTH-2 | Signing keys SHALL be cached in process, and a token naming an unknown key SHALL trigger a JWKS refetch, at most once per 5 minutes, so a key rotation needs no restart. | Two validations with a known key cause one fetch; a token with a new key after rotation validates after one refetch; a burst of unknown-key tokens causes at most one refetch per window. | `internal/auth` test |
+| NFR-AUTH-2 | Signing keys SHALL be cached in process. A token naming an unknown key SHALL trigger a JWKS refetch at most once per 5 minutes after a successful fetch; a failed fetch SHALL be retried no sooner than 10 s later and does not start the 5-minute window. An unreachable JWKS SHALL NOT stop startup. | Two validations with a known key cause one fetch; a rotated key validates after one refetch; a burst of unknown-key tokens causes at most one refetch per window; started with the JWKS down, the server validates once it is back. | `internal/auth` test |
 | NFR-AUTH-3 | Authentication failures SHALL log the path and at most the first 30 characters of the header, never a whole token. | Log output asserted. | `internal/auth` test |
 
 ### 9.13 Observability (`OBS`)
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-OBS-1 | `GET /health` SHALL return 200 with `{"status":"ok","providers":[...]}`, listing the enabled providers. | Body asserted. | `cmd/mailcal-mcp` test |
+| FR-OBS-1 | `GET /health` SHALL return 200 with exactly `{"status":"ok"}`, revealing nothing of the configuration. | Body asserted. | `cmd/mailcal-mcp` test |
 | FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text format. | Scraped in a test. | `internal/metrics` test |
 | NFR-OBS-1 | `mail_tool_calls_total{tool}` SHALL count calls. | Incremented per call. | `internal/metrics` test |
 | NFR-OBS-2 | `mail_tool_seconds{tool}` SHALL be a histogram of call duration. | Observed per call. | `internal/metrics` test |
@@ -335,7 +340,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-DATA-1 | The only file the server writes SHALL be `STATE_PATH/tokens.json`. | File-writing calls outside `internal/tokenstore` fail lint. | `.golangci.yml` (`forbidigo`) |
+| NFR-DATA-1 | The only file the server writes SHALL be `STATE_PATH/tokens.json`. | File-writing calls outside `internal/tokenstore` fail lint; `_test.go` files are excluded. | `.golangci.yml` (`forbidigo`) |
 | NFR-DATA-2 | Mail and calendar content SHALL live only in memory for the duration of one call; nothing is cached across calls. | Two identical calls each reach the fake provider. | `internal/tools` test |
 | NFR-DATA-3 | No log line SHALL contain a body, subject, sender, query text, message id or token. | Calls with canary strings in every field and token produce logs containing none of them. | `internal/tools` test |
 | NFR-DATA-4 | No error, returned or logged, SHALL wrap a provider response body. | A fake provider error body holding a canary yields errors and logs without it. | `internal/provider` test |
@@ -363,7 +368,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-SUP-1 | Every direct `require` in `go.mod` SHALL have a row in Appendix C with its reason, and every row SHALL name a module `go.mod` requires. | The check fails on either mismatch; shown failing on purpose. | `scripts/ci-modules.sh`, `lint` job |
+| NFR-SUP-1 | Every direct `require` in `go.mod` SHALL have a row in Appendix A with its reason, and every row SHALL name a module `go.mod` requires. | The check fails on either mismatch. | `scripts/ci-modules.sh`, `brd` job |
 | NFR-SUP-2 | `govulncheck` SHALL report no vulnerability reachable from the code. | The job fails otherwise. | `.github/workflows/ci.yml` (`vulncheck`) |
 | NFR-SUP-3 | `go.mod`'s `toolchain`, the Dockerfile's builder image and CI's Go SHALL be one version. | The script fails on any difference. | `scripts/ci-go-matches-dockerfile.sh` |
 | NFR-SUP-4 | Every Dockerfile `FROM` SHALL be pinned by digest and every workflow action by commit SHA. | A check fails on an unpinned reference. | `scripts/ci-pins.sh`, `lint` job |
@@ -384,15 +389,17 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-CI-1 | The required checks SHALL be the jobs `changes`, `lint`, `test`, `fuzz`, `vulncheck`, `scan`, `build`, `secrets`, `brd` and `decisions`. | Job names in the workflows. | `.github/workflows/` |
+| NFR-CI-1 | The required checks SHALL be `gate`, which always runs and fails unless every job of `ci.yml` succeeded or was skipped by its path filter, and `secrets`. | A failing `test` fails `gate`; a docs-only change passes it with filtered jobs skipped. | `.github/workflows/ci.yml` (`gate`) |
 | NFR-CI-2 | A path-filtered job SHALL skip through `if:` on the `changes` job's output (`predicate-quantifier: 'some-with-excludes'`), never through a workflow-level filter, so a skipped job still reports. | A docs-only pull request shows the filtered jobs as skipped. | `.github/workflows/ci.yml` |
 | NFR-CI-3 | `lint` SHALL fail on any `gofmt` difference, any `go vet` finding, and any finding of a pinned `golangci-lint` with `errcheck`, `gosec`, `staticcheck`, `revive`, `bodyclose`, `noctx` and `forbidigo` enabled. | Configuration present. | `.golangci.yml`; `lint` job |
 | NFR-CI-4 | `test` SHALL run `go test -race -cover ./...`. | Workflow step. | `test` job |
 | NFR-CI-5 | Statement coverage SHALL be at least 90% in each of `internal/redact`, `internal/sanitize` and `internal/policy`. | A check fails below; shown failing on purpose. | `scripts/ci-coverage.sh`, `test` job |
-| NFR-CI-6 | Every native fuzz target SHALL run for 30 s in CI. | `FUZZTIME=30s`. | `scripts/ci-fuzz.sh`, `fuzz` job |
+| NFR-CI-6 | Every native fuzz target SHALL run for 30 s in CI, and the run SHALL fail when it finds no target. | `FUZZTIME=30s`; a tree with no `Fuzz` function fails. | `scripts/ci-fuzz.sh`, `fuzz` job |
 | NFR-CI-7 | `scan` SHALL fail on any `CRITICAL` or `HIGH` finding of a filesystem scan. | Trivy configuration. | `scan` job |
-| NFR-CI-9 | `brd` and `decisions` SHALL run on every pull request and push, with no path filter. | Their workflow triggers carry no filter. | `.github/workflows/` |
+| NFR-CI-9 | `brd`, with the module check of `NFR-SUP-1`, and `decisions` SHALL run on every pull request and push with no path filter; `decisions` with the full history. | Their workflow triggers carry no filter; `decisions` checks out with `fetch-depth: 0`. | `.github/workflows/` |
 | NFR-CI-10 | Files in `decisions/` SHALL only be added, named `YYYY-MM-DD-slug.md`; the one permitted change to an existing file is appending a `Superseded by: <file>` line naming an existing, not-earlier file. | A modification, a deletion, a rename and a bad name each fail; shown failing on purpose. | `scripts/ci-decisions.sh`, `decisions` job |
+| NFR-CI-11 | `secrets` SHALL scan all of history with a digest-pinned gitleaks image, without network access, on every push and pull request. | A fixture repository holding a planted test token fails the scan in the same job. | `.github/workflows/secrets.yml` |
+| NFR-CI-12 | Each check script (`ci-brd.sh`, `ci-modules.sh`, `ci-decisions.sh`, `ci-coverage.sh`, `ci-pins.sh`, `ci-deploy.sh`) SHALL ship bad-fixture tests run in CI, and SHALL fail when it parses nothing to check. | Each bad fixture fails its script; an empty input fails. | `scripts/test-checks.sh`, `brd` job |
 
 ### 9.20 Deployment Base (`DEP`)
 
@@ -400,13 +407,13 @@ These rows hold `deploy/`, the kustomize base an operator consumes and overlays 
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-DEP-1 | `deploy/` SHALL build with `kustomize build` and validate against the Kubernetes schemas. | CI builds it and runs `kubeconform`. | `lint` job |
+| NFR-DEP-1 | `deploy/` SHALL be a self-contained kustomize base: no remote references, buildable offline under the default load restrictions, and valid against the Kubernetes schemas. | A `deploy` job, run when `deploy/**` changes, builds it offline and runs `kubeconform`. | `scripts/ci-deploy.sh`, `deploy` job |
 | NFR-DEP-2 | The namespace SHALL enforce Pod Security Standards `restricted`. | Label `pod-security.kubernetes.io/enforce: restricted`. | `deploy/namespace.yaml` |
 | NFR-DEP-3 | The container SHALL run with a read-only root filesystem as `65532:65532`, with no service-account token mounted and no volume besides the state volume. | Fields asserted over the built output. | `deploy/deployment.yaml`; `scripts/ci-deploy.sh` |
 | NFR-DEP-4 | The container SHALL request 16 MiB of memory and be limited to 64 MiB. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-5 | The Deployment SHALL run one replica with the `Recreate` strategy. | Manifest fields (constraint C4). | `deploy/deployment.yaml` |
-| NFR-DEP-6 | A NetworkPolicy SHALL deny all traffic except ingress from namespaces the overlay labels as ingress or monitoring, and egress to DNS, TCP 443 and the OIDC provider's JWKS port. | The built NetworkPolicy asserted. | `deploy/networkpolicy.yaml`; `scripts/ci-deploy.sh` |
-| NFR-DEP-7 | The policy SHALL come from a `configMapGenerator`, so a change to it renames the ConfigMap and rolls the pod. | The built ConfigMap's name carries a content hash. | `deploy/kustomization.yaml` |
+| NFR-DEP-6 | A NetworkPolicy SHALL deny all traffic except ingress from namespaces the overlay labels as ingress or monitoring, and egress to DNS on UDP and TCP 53, TCP 443, and the JWKS port only toward pods the overlay selects. | The built NetworkPolicy asserted. | `deploy/networkpolicy.yaml`; `scripts/ci-deploy.sh` |
+| NFR-DEP-7 | The policy SHALL come from a `configMapGenerator` reading `deploy/policy.yaml`, so a change to it renames the ConfigMap and rolls the pod. | The built ConfigMap's name carries a content hash. | `deploy/kustomization.yaml` |
 | NFR-DEP-8 | State SHALL live on a `ReadWriteOnce` PersistentVolumeClaim mounted at `STATE_PATH`. | Manifest fields. | `deploy/pvc.yaml` |
 | NFR-DEP-9 | The pod SHALL carry Prometheus scrape annotations, and liveness and readiness probes on `/health`. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-10 | The container SHALL set `GOMEMLIMIT` to 48 MiB, so the Go runtime collects garbage harder before it reaches the 64 MiB limit. | Environment variable in the built Deployment. | `deploy/deployment.yaml` |
@@ -445,7 +452,7 @@ The mailbox holds other people's personal information, not only the operator's. 
 | Tool | Argument | Type | Default | Range |
 |---|---|---|---|---|
 | `list_mail` | `account` | string | `all` | `all`, `outlook`, `gmail` (configured ones) |
-| | `days` | integer | 7 | 0 – `days_max` |
+| | `days` | integer | 7 | 1 – `days_max` |
 | | `query` | string | none | ≤ 200 characters |
 | | `unread_only` | boolean | false | |
 | | `limit` | integer | 25 | 1 – `list_max` |
@@ -471,15 +478,11 @@ Every result is text: the framing line, then the items. A breaking change to a t
 | `LISTEN_ADDR` | No | `:8000` | `host:port` |
 | `TZ` | No | `UTC` | IANA zone; times are rendered in it |
 
-The policy file's schema is `examples/policy.example.yaml`: `withhold` (a list of `category`, `sender_domains`, `subject_patterns`), `calendar` (`calendars` as `id` and `name`, and `withhold_title_patterns`), `redaction` (`FR-POL-9`) and `limits` (`FR-POL-8`).
+The policy file's schema is `deploy/policy.yaml`, the example policy: `withhold` (a list of `category`, `sender_domains`, `subject_patterns`), `calendar` (`calendars` as `id` and `name`, and `withhold_title_patterns`), `redaction` (`FR-POL-9`) and `limits` (`FR-POL-8`).
 
 ## 12. Security
 
-The threat model is §2.2; each defence is a requirement area. Rules not stated elsewhere:
-
-- No secret is committed; CI scans all of history (`secrets` job).
-- No personal identifier appears in this repository except its ownership metadata.
-- **Canary rehearsal** (objective O4), run by the operator after deployment and after any change to `SAN`, `RED` or `INJ`: send a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. Pass: the canary URL receives no request, and the item carries the injection flag. The steps are in `REBUILD.md`.
+The threat model is §2.2, and each defence is a requirement area; secrets scanning is `NFR-CI-11`. The canary rehearsal (objective O4) is run by the operator after deployment and after any change to `SAN`, `RED` or `INJ`: send a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. It passes when the canary URL receives no request and the item carries the injection flag. Its steps are in `REBUILD.md`.
 
 ## 13. Observability
 
@@ -497,18 +500,7 @@ The audit line (`NFR-OBS-9`) carries counts only; `NFR-DATA-3` lists what it nev
 
 ## 14. Appendices
 
-### Appendix A — Related Documents
-
-- [`AGENTS.md`](AGENTS.md): hard rules and gotchas.
-- [`REBUILD.md`](REBUILD.md): one-time setup, cut-over and the canary rehearsal.
-- [`decisions/`](decisions/): rationale.
-- `examples/policy.example.yaml`: the policy schema with placeholder values.
-
-### Appendix B — Design Decisions
-
-None are held here. Each is a file in [`decisions/`](decisions/).
-
-### Appendix C — Third-Party Modules
+### Appendix A — Third-Party Modules
 
 Checked against `go.mod` by `NFR-SUP-1`.
 
