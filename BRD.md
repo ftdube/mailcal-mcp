@@ -321,7 +321,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-AUTH-6 | `/.well-known/oauth-protected-resource` SHALL return `resource`, `authorization_servers` and `bearer_methods_supported`. | JSON asserted. | `internal/auth` test |
 | FR-AUTH-7 | A valid token whose `sub` is missing or not in `ALLOWED_SUBJECTS` SHALL return 403 with `{"error":"forbidden"}`, the rejected `sub` logged. | Each case asserted; the log line names the `sub`. A listed `sub` among several passes. | `internal/auth` test |
 | FR-AUTH-8 | An empty or missing `ALLOWED_SUBJECTS` SHALL stop startup. | `""`, `" , "` and unset each fail. | `internal/config` test |
-| NFR-AUTH-1 | The JWKS SHALL be fetched from `OIDC_JWKS_URI` directly, without OIDC discovery. | No request for a discovery document in tests. | `internal/auth` test |
+| NFR-AUTH-1 | The JWKS SHALL be fetched from `OIDC_JWKS_URI` directly, without OIDC discovery, and its RSA keys parsed with the standard library. | No request for a discovery document in tests; keys with a non-RSA type, a missing `kid` or `use` other than `sig` are ignored. | `internal/auth` test |
 | NFR-AUTH-2 | Signing keys SHALL be cached in process. A token naming an unknown key SHALL trigger a JWKS refetch at most once per 5 minutes after a successful fetch; a failed fetch SHALL be retried no sooner than 10 s later and does not start the 5-minute window. An unreachable JWKS SHALL NOT stop startup. | Two validations with a known key cause one fetch; a rotated key validates after one refetch; a burst of unknown-key tokens causes at most one refetch per window; started with the JWKS down, the server validates once it is back. | `internal/auth` test |
 | NFR-AUTH-3 | Authentication failures SHALL log the path and at most the first 30 characters of the header, never a whole token. | Log output asserted. | `internal/auth` test |
 
@@ -330,7 +330,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-OBS-1 | `GET /health` SHALL return 200 with exactly `{"status":"ok"}`, revealing nothing of the configuration. | Body asserted. | `cmd/mailcal-mcp` test |
-| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text format on `METRICS_ADDR` only, a listener that serves no other path. | Scraped in a test; any other path on it returns 404. | `internal/metrics` test |
+| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text exposition format, written with the standard library, on `METRICS_ADDR` only, a listener that serves no other path. | Output matches a golden file and parses with the Prometheus text parser in a test-only dependency; any other path on it returns 404. | `internal/metrics` test |
 | NFR-OBS-1 | `mail_tool_calls_total{tool,result}` SHALL count calls, `result` being `ok`, `error` or `busy`. | Each value asserted, `busy` under `NFR-PROV-1`. | `internal/metrics` test |
 | NFR-OBS-2 | `mail_tool_seconds{tool}` SHALL be a histogram of call duration. | Observed per call. | `internal/metrics` test |
 | NFR-OBS-3 | `mail_redactions_total{kind}` SHALL count placeholders by kind. | Matches the `FR-RED-4` counts. | `internal/metrics` test |
@@ -505,9 +505,7 @@ Checked against `go.mod` by `NFR-SUP-1`.
 |---|---|
 | `github.com/modelcontextprotocol/go-sdk` | The official MCP SDK and its streamable HTTP handler |
 | `github.com/golang-jwt/jwt/v5` | JWT parsing and RS256 verification |
-| `github.com/MicahParks/keyfunc/v3` | JWKS fetching and key lookup for `jwt/v5` |
 | `golang.org/x/net` | The `html` tokenizer for sanitization |
 | `golang.org/x/text` | `unicode/norm` (NFKC) and `encoding/htmlindex` (charsets) |
 | `golang.org/x/sync` | `errgroup` with `SetLimit` for bounded Gmail fetches |
 | `go.yaml.in/yaml/v3` | Strict policy decoding (`KnownFields`); the maintained successor of the archived `gopkg.in/yaml.v3` |
-| `github.com/prometheus/client_golang` | Metrics exposition |
