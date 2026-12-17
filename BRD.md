@@ -186,7 +186,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 |---|---|---|---|
 | FR-READ-1 | `read_mail` SHALL route by id prefix and SHALL reject an id over 512 characters or with characters outside the provider's id alphabet. | `gmail:../x`, an id with spaces and a 513-character id each return `Error:`. | `internal/tools` test |
 | FR-READ-2 | The policy SHALL be re-evaluated on the fetched message; a withheld message SHALL be refused with `Error: withheld by policy.` and counted in `mail_withheld_total`. | A fake message matching a rule, requested by an id never listed, is refused and counted. | `internal/tools` test |
-| FR-READ-3 | A delivered message SHALL show the `FR-LIST-2` fields with the snippet replaced by the sanitized, redacted body. | The body of a fake HTML message is delivered as visible text only. | `internal/tools` test |
+| FR-READ-3 | A delivered message SHALL show the `FR-LIST-2` fields with the snippet replaced by the sanitized, redacted, flagged and truncated body (`SAN`, `RED`, `INJ`, `FR-SAN-11`). | The body of a fake HTML message is delivered as visible text only. | `internal/tools` test |
 | FR-READ-4 | Outlook bodies SHALL be requested as HTML. | Request carries `Prefer: outlook.body-content-type="html"`. | `internal/provider/outlook` test |
 | FR-READ-5 | Gmail bodies SHALL be fetched with `format=full`, the MIME tree walked, `text/html` preferred over `text/plain`, base64url decoded and the part's charset honoured. | Multipart fixtures with nested alternatives and an ISO-8859-1 part decode correctly. | `internal/provider/gmail` test |
 
