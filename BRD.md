@@ -486,17 +486,7 @@ The threat model is §2.2, and each defence is a requirement area; secrets scann
 
 ## 13. Observability
 
-| Metric | Type | Labels | Requirement |
-|---|---|---|---|
-| `mail_tool_calls_total` | Counter | `tool` | `NFR-OBS-1` |
-| `mail_tool_seconds` | Histogram | `tool` | `NFR-OBS-2` |
-| `mail_redactions_total` | Counter | `kind` | `NFR-OBS-3` |
-| `mail_withheld_total` | Counter | `category` | `NFR-OBS-4` |
-| `mail_injection_flags_total` | Counter | — | `NFR-OBS-5` |
-| `mail_provider_errors_total` | Counter | `provider` | `NFR-OBS-6` |
-| `mail_token_refresh_total` | Counter | `provider`, `result` | `NFR-OBS-7` |
-
-The audit line (`NFR-OBS-9`) carries counts only; `NFR-DATA-3` lists what it never carries.
+The metrics, their types and labels are `NFR-OBS-1` to `NFR-OBS-8`; the audit line is `NFR-OBS-9`, and `NFR-DATA-3` lists what it never carries.
 
 ## 14. Appendices
 
