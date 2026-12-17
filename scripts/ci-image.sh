@@ -16,19 +16,26 @@ tmp=$(mktemp -d)
 tmp_id=
 trap 'rm -rf "$tmp"; docker rm -f "$tmp_id" >/dev/null 2>&1 || true' EXIT
 tmp_id=$(docker create "$image")
-docker export "$tmp_id" | tar -tvf - > "$tmp/files"
-# No shell, and nothing else to run either: the only executable regular file
-# allowed is the server itself, which catches every shell, not a list of names.
-extra=$(awk '$1 ~ /^-/ && $1 ~ /x/ { print $NF }' "$tmp/files" | grep -vxE '(\./)?mailcal-mcp' || true)
-[ -z "$extra" ] || fail "image holds executables besides the server: $(echo $extra)"
+mkdir "$tmp/root"
+# dev/ holds device nodes an unprivileged tar cannot create; nothing there runs.
+docker export "$tmp_id" | tar -xf - -C "$tmp/root" --exclude='dev/*' --no-same-owner
+[ -f "$tmp/root/mailcal-mcp" ] || { echo "::error::/mailcal-mcp not found in the image"; exit 1; }
+# No shell, and nothing else to run either: a shell, like any interpreter a
+# script would need, is an ELF binary, so the server must be the only one.
+# Permission bits prove nothing here: export marks plain files executable.
+extra=
+while IFS= read -r -d '' f; do
+  [ "$f" = "$tmp/root/mailcal-mcp" ] && continue
+  [ "$(od -An -tx1 -N4 "$f" | tr -d ' \n')" = 7f454c46 ] && extra="$extra ${f#"$tmp/root/"}"
+done < <(find "$tmp/root" -type f -print0)
+[ -z "$extra" ] || fail "image holds executables besides the server:$extra"
 
-docker cp "$tmp_id:/mailcal-mcp" "$tmp/mailcal-mcp"
-info=$(go version -m "$tmp/mailcal-mcp")
+info=$(go version -m "$tmp/root/mailcal-mcp")
 printf '%s\n' "$info" | grep -qE '^[[:space:]]+build[[:space:]]+CGO_ENABLED=0$' || fail "binary not built with CGO_ENABLED=0"
 printf '%s\n' "$info" | grep -qE '^[[:space:]]+build[[:space:]]+-trimpath=true$' || fail "binary not built with -trimpath"
 # -trimpath keeps -ldflags out of the build info (it may hold paths), so the
 # effect of -s is checked instead: a stripped binary has no symbol table.
-if go tool nm "$tmp/mailcal-mcp" > /dev/null 2>&1; then fail "binary has a symbol table: not built with -ldflags \"-s -w\""; fi
+if go tool nm "$tmp/root/mailcal-mcp" > /dev/null 2>&1; then fail "binary has a symbol table: not built with -ldflags \"-s -w\""; fi
 
 [ $err -eq 0 ] && echo "image runs as $user, has no shell, binary static and trimmed"
 exit $err
