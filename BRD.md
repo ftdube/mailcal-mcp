@@ -355,7 +355,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-CFG-1 | Startup SHALL fail, naming the variable, when a required variable of §11.3 is missing or invalid. | Each required variable removed in turn. | `internal/config` table test |
+| FR-CFG-1 | Startup SHALL fail, naming the variable, when a required variable of §11.3 is missing or any variable of §11.3 is invalid. | Each required variable removed in turn; `TZ=America/Montreall` and `METRICS_ADDR` on `LISTEN_ADDR`'s port each fail. | `internal/config` table test |
 | FR-CFG-2 | A provider's variables SHALL be all present or all absent; a partial set SHALL stop startup. | `GOOGLE_CLIENT_ID` without `GOOGLE_CLIENT_SECRET` fails. | `internal/config` test |
 | FR-CFG-3 | `MCP_BASE_URL`, `OIDC_ISSUER` and `OIDC_JWKS_URI` SHALL be absolute URLs; `MCP_BASE_URL` SHALL use `https` and carry no trailing slash. | Invalid forms fail. | `internal/config` table test |
 | FR-CFG-4 | `ALLOWED_SUBJECTS` SHALL be split on commas and trimmed, with empty entries dropped. | `" a, ,b "` yields `a` and `b`. | `internal/config` test |
