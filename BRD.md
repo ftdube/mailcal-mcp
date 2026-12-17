@@ -299,7 +299,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-TOK-1 | Refresh tokens SHALL be seeded from `MS_REFRESH_TOKEN` and `GOOGLE_REFRESH_TOKEN`. | A fresh store uses the env values. | `internal/tokenstore` test |
-| FR-TOK-2 | When a token endpoint returns a new refresh token, it SHALL be persisted to `STATE_PATH/tokens.json` before it is used. | A fake endpoint rotates the token; the file holds the new one. | `internal/tokenstore` test |
+| FR-TOK-2 | When a token endpoint returns a new refresh token, it SHALL be written to `STATE_PATH/tokens.json` before it is used; if writing fails, `FR-TOK-9` applies. | A fake endpoint rotates the token; the file holds the new one. | `internal/tokenstore` test |
 | FR-TOK-3 | The file SHALL be written with mode `0600` through a temporary file in the same directory, `fsync`, then rename. | Mode asserted; a write interrupted before the rename leaves the previous file intact. | `internal/tokenstore` test |
 | FR-TOK-4 | The file SHALL record the SHA-256 of each seed, and a seed whose hash differs SHALL replace the persisted token. | Changing the env seed reseeds; an unchanged seed keeps the rotated token. | `internal/tokenstore` test |
 | FR-TOK-5 | Access tokens SHALL be cached in memory until 60 s before expiry and never persisted. | No refresh within the window, one after; the file holds no access token. | `internal/tokenstore` test |
@@ -307,6 +307,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-TOK-7 | A provider with no configured credentials SHALL be disabled and logged at startup; the server SHALL refuse to start with none configured. | Each case asserted. | `cmd/mailcal-mcp` test |
 | FR-TOK-8 | An unreadable or corrupt state file SHALL be logged and replaced by the env seed, never stopping startup. | Truncated JSON: the seed is used and an error logged. | `internal/tokenstore` test |
 | FR-TOK-9 | If persisting a rotated token fails, the server SHALL keep using it from memory, log the failure, count it as `mail_token_refresh_total{result="error"}`, and retry persisting on the next refresh. | With a read-only state directory, calls still succeed and the failure is counted. | `internal/tokenstore` test |
+| FR-TOK-10 | When a token endpoint answers `invalid_grant`, every call to that provider SHALL return `Error: <provider> authorization expired; reseed the refresh token`, count `mail_token_refresh_total{result="invalid_grant"}` once, and SHALL NOT call the token endpoint again until the seed changes. | After one `invalid_grant`, further calls return the error without a request to the fake endpoint; a new seed and a restart restore service. | `internal/tokenstore` test |
 
 ### 9.12 Authentication (`AUTH`)
 
@@ -337,7 +338,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | NFR-OBS-5 | `mail_injection_flags_total` SHALL count flagged items. | See `FR-INJ-3`. | `internal/metrics` test |
 | NFR-OBS-6 | `mail_provider_errors_total{provider}` SHALL count failed provider requests. | Incremented on a fake 500. | `internal/metrics` test |
 | NFR-OBS-7 | `mail_token_refresh_total{provider,result}` SHALL count refreshes, `result` being `ok` or `error`. | Both values asserted. | `internal/metrics` test |
-| NFR-OBS-8 | Every label SHALL take its values from a fixed set: tool names, placeholder kinds, policy categories and the built-in `unverified` (`FR-POL-5`), provider names, `ok` and `error`. | A test enumerates label values after exercising every path. | `internal/metrics` test |
+| NFR-OBS-8 | Every label SHALL take its values from a fixed set: tool names, placeholder kinds, policy categories and the built-in `unverified` (`FR-POL-5`), provider names, `ok`, `error` and `invalid_grant`. | A test enumerates label values after exercising every path. | `internal/metrics` test |
 | NFR-OBS-9 | Each tool call SHALL write one JSON audit line to stdout: tool, account, returned, withheld, redactions by kind, injection flags, query length, result and duration. | Line parsed and fields asserted. | `internal/tools` test |
 
 ### 9.14 Data Handling (`DATA`)
