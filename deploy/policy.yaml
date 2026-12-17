@@ -1,0 +1,55 @@
+# Example withhold policy. Overlays replace this file with the operator's own.
+# Patterns are RE2, matched case-insensitively against the normalised subject
+# or event title. Withheld mail reaches the model as a count per category only.
+#
+# This example withholds by subject alone. Add sender_domains (a domain
+# matches itself and its subdomains), e.g. `sender_domains: [bank.example]`,
+# for the senders whose every message should be withheld.
+
+withhold:
+  - category: security
+    subject_patterns:
+      - 'verification code'
+      - 'one[- ]time (pass)?code'
+      - 'security code'
+      - 'sign[- ]?in (attempt|alert)'
+      - 'password (reset|change)'
+      - 'code de (vérification|sécurité|confirmation)'
+      - 'réinitialis\w* (de )?(votre )?mot de passe'
+      - 'tentative de connexion'
+  - category: financial
+    subject_patterns:
+      - '\bstatement\b'
+      - 'relevé (de compte|mensuel)'
+      - 'payment (received|due|confirmation)'
+      - 'paiement (reçu|dû)'
+  - category: government
+    subject_patterns:
+      - 'tax (notice|return|assessment)'
+      - 'avis de cotisation'
+      - "déclaration de revenus"
+  - category: health
+    subject_patterns:
+      - 'lab(oratory)? results?'
+      - 'résultats? (de laboratoire|d.analyse)'
+      - 'prescription'
+      - 'ordonnance'
+
+calendar:
+  calendars:
+    - id: primary
+      name: Personal
+  withhold_title_patterns:
+    - 'doctor|dentist|therapy|clinic'
+    - 'médecin|dentiste|thérapie|clinique'
+
+redaction:
+  phone: true
+  long_numbers: true
+  street_addresses: true
+  email_addresses: keep_domain
+
+limits:
+  body_chars: 6000
+  list_max: 50
+  days_max: 90
