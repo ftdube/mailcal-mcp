@@ -330,7 +330,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-OBS-1 | `GET /health` SHALL return 200 with exactly `{"status":"ok"}`, revealing nothing of the configuration. | Body asserted. | `cmd/mailcal-mcp` test |
-| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text exposition format, written with the standard library, on `METRICS_ADDR` only, a listener that serves no other path. | Output matches a golden file and parses with the Prometheus text parser in a test-only dependency; any other path on it returns 404. | `internal/metrics` test |
+| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text exposition format, written with the standard library, on `METRICS_ADDR` only, a listener that serves no other path. | Output matches a golden file, with `# HELP`, `# TYPE`, escaped label values and cumulative `_bucket`, `_sum` and `_count` series; any other path on it returns 404. | `internal/metrics` test |
 | NFR-OBS-1 | `mail_tool_calls_total{tool,result}` SHALL count calls, `result` being `ok`, `error` or `busy`. | Each value asserted, `busy` under `NFR-PROV-1`. | `internal/metrics` test |
 | NFR-OBS-2 | `mail_tool_seconds{tool}` SHALL be a histogram of call duration. | Observed per call. | `internal/metrics` test |
 | NFR-OBS-3 | `mail_redactions_total{kind}` SHALL count placeholders by kind. | Matches the `FR-RED-4` counts. | `internal/metrics` test |
