@@ -109,11 +109,11 @@ func TestHTMLTextBlocksAndDepth(t *testing.T) {
 // BRD: FR-SAN-7
 func TestNormalize(t *testing.T) {
 	cases := map[string]string{
-		"ver​ifi‍cation":          "verification",
-		"a‮b⁦c":                   "abc",
-		"tag\U000E0041\U000E0042": "tag",
-		"ＶＥＲＩＦＹ １２３":              "VERIFY 123",
-		"ﬁle":                     "file",
+		"ver\u200Bifi\u200Dcation": "verification",
+		"a\u202Eb\u2066c":          "abc",
+		"tag\U000E0041\U000E0042":  "tag",
+		"ＶＥＲＩＦＹ １２３":               "VERIFY 123",
+		"ﬁle":                      "file",
 	}
 	for in, want := range cases {
 		if got := Normalize(in); got != want {

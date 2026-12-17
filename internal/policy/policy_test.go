@@ -121,7 +121,7 @@ func TestMatchUsesFromAddress(t *testing.T) {
 // BRD: FR-POL-6
 func TestPatternsMatchNormalisedTextIgnoringCase(t *testing.T) {
 	p := mustParse(t, base)
-	if cat, ok := p.MatchMail("x@shop.example", "Verifi​cation Code"); !ok || cat != "banking" {
+	if cat, ok := p.MatchMail("x@shop.example", "Verifi\u200Bcation Code"); !ok || cat != "banking" {
 		t.Errorf("got %q %v", cat, ok)
 	}
 	if cat, ok := p.MatchMail("x@shop.example", "ＶＥＲＩＦＩＣＡＴＩＯＮ ＣＯＤＥ"); !ok || cat != "banking" {
