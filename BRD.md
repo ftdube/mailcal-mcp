@@ -200,6 +200,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-AGND-4 | An event whose normalised title matches a withhold pattern SHALL show `[busy: withheld]` with its start, end and calendar name only. | The withheld fake event's title, location, description, attendees and organizer are absent. | `internal/tools` test |
 | FR-AGND-5 | Title, location and description SHALL pass through sanitization, redaction and the injection flag. | A description with HTML, a phone number and a URL is delivered as text with `[PHONE]` and `[link: host]`; an injection in a title is flagged. | `internal/tools` test |
 | FR-AGND-6 | One calendar failing SHALL NOT fail the call: the others' events are delivered with a line naming the failed calendar by its configured name. | One fake calendar returns 500; the others are delivered with an `Error:` line. | `internal/tools` test |
+| FR-AGND-7 | `agenda` SHALL deliver at most `list_max` events in total across calendars, earliest first, ending with `[more: <n> events not shown]` when the cap cuts. | A fake with 80 events and `list_max: 50` returns the 50 earliest and the line naming 30. | `internal/tools` test |
 
 ### 9.6 Policy (`POL`)
 
