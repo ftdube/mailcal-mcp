@@ -8,6 +8,7 @@ Read-only, redacting MCP server for personal mail and calendar. It sits between 
 - **No provider SDKs.** Google and Microsoft APIs are raw REST over the one shared `http.Client`, behind the host allowlist.
 - **Never log mail content**: no bodies, subjects, senders or query text, and no error that wraps a response body.
 - **Tools never fail the protocol**: they return `"Error: ..."` text.
+- **Each record has one home.** Requirements in `BRD.md`, with no status or history; rationale in `decisions/`, append-only (only a `Superseded by:` line may be added); progress, deferred work and risks in issues. A requirement ID without a `BRD:` marker must be named in an open issue.
 - **One Go version** in `go.mod`'s `toolchain` line and the Dockerfile's builder image; `scripts/ci-go-matches-dockerfile.sh` asserts it in every Go job, and Renovate moves them together.
 
 ## Contributing
