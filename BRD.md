@@ -87,7 +87,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 
 - **A1.** One operator, one allowed principal in practice; no per-user authorization inside the server.
 - **A2.** The OIDC provider's JWKS endpoint is reachable from inside the cluster at a URL the operator configures; the public issuer URL may not be.
-- **A3.** The Google OAuth client is in production publishing status; in testing status its refresh tokens expire after 7 days.
+- **A3.** The Google OAuth client is in production publishing status; in testing status its refresh tokens expire after 7 days, which surfaces as `FR-TOK-10`.
 - **C1.** Read-only at every layer, permanently. Any write capability needs a new decision record.
 - **C2.** No work or employer account is ever connected to this server.
 - **C3.** No Google or Microsoft SDK; provider APIs are raw REST.
@@ -119,9 +119,9 @@ MCP client ──OAuth 2.1 + PKCE──► OIDC provider
     │ Bearer JWT
     ▼
 mailcal-mcp ── auth ── tools ──┬── provider/outlook ─┐
-                               ├── provider/gmail  ──┼── host-allowlisted http.Client ──► Graph, Gmail, Calendar, token endpoints
+                               ├── provider/gmail  ──┼── host-allowlisted http.Client ──► Graph, Gmail, Calendar, token endpoints, JWKS
                                └── provider/gcal   ──┘
-             policy · sanitize · redact · metrics · tokenstore (/state/tokens.json)
+             policy · sanitize · redact · metrics (METRICS_ADDR) · tokenstore (/state/tokens.json)
 ```
 
 Every item flows through one pipeline: **fetch → policy → flag → sanitize → redact → truncate → frame**. Policy runs on the sender address and the normalised subject. The injection flag reads the normalised text while hidden elements and original URLs are still present (`FR-INJ-4`). Truncation runs after redaction, so it never splits an identifier before a detector sees it (`FR-SAN-11`).
@@ -137,8 +137,8 @@ Every item flows through one pipeline: **fetch → policy → flag → sanitize 
 | `internal/redact` | Detectors, validators, placeholders, injection heuristic |
 | `internal/tokenstore` | Seed and rotated refresh tokens, access-token cache |
 | `internal/provider/{outlook,gmail,gcal}` | Raw REST clients |
-| `internal/tools` | The three tools, input validation, framing |
-| `internal/metrics` | Prometheus metrics and the audit line |
+| `internal/tools` | The three tools, input validation, framing, the two-call limit |
+| `internal/metrics` | Prometheus text exposition, written directly, and the audit line |
 
 ## 9. Requirements
 
@@ -194,7 +194,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| FR-AGND-1 | `agenda` SHALL accept `days_ahead` (default 7) and `days_back` (default 0), with the window's day boundaries computed in `TZ`. | Defaults applied; window boundaries asserted in a non-UTC zone. | `internal/tools` test |
+| FR-AGND-1 | `agenda` SHALL accept `days_ahead` (default 7) and `days_back` (default 0), the window running from the start of today minus `days_back` days to the end of today plus `days_ahead` days, in `TZ`. | Defaults applied; `0`/`0` returns today's events; window boundaries asserted in a non-UTC zone. | `internal/tools` test |
 | FR-AGND-2 | Events SHALL come only from the calendars in the policy, expanded into single instances and ordered by start. | Requests carry `singleEvents=true&orderBy=startTime`; an unlisted calendar is never requested. | `internal/provider/gcal` test |
 | FR-AGND-3 | Each event SHALL show only: start, end, an all-day flag (set when the event has `start.date` rather than `start.dateTime`), the calendar's configured name, title, location, description (at most 500 characters, cut after redaction as in `FR-SAN-11`), attendee count and organizer domain. | A fake event with attendees, conference data and IDs yields only those fields; no calendar ID appears; an all-day fixture is flagged. | `internal/tools` test |
 | FR-AGND-4 | An event whose normalised title matches a withhold pattern SHALL show `[busy: withheld]` with its start, end and calendar name only. | The withheld fake event's title, location, description, attendees and organizer are absent. | `internal/tools` test |
@@ -430,7 +430,7 @@ The mailbox holds other people's personal information, not only the operator's. 
 
 | Data | Withheld | Redacted | Delivered | Stored |
 |---|---|---|---|---|
-| Mail matching a policy rule (financial, government, health, security) | Yes, counted only | — | No | Never |
+| Mail matching a policy rule (financial, government, health, security) | Yes, counted only; not even counted when `query` is set (`FR-LIST-11`) | — | No | Never |
 | Recipients, full sender addresses, headers | — | — | No | Never |
 | Sender display name, subject, snippet, body | — | Identifiers (`RED`); URLs to host (`SAN`) | Yes | Never |
 | Hidden HTML content | — | Dropped (`SAN`) | No | Never |
