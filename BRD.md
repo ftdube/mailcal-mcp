@@ -282,7 +282,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-PROV-1 | Outlook SHALL use the `consumers` token endpoint with scopes exactly `offline_access Mail.Read`. | Token requests asserted against a fake endpoint. | `internal/provider/outlook` test |
-| FR-PROV-2 | Gmail and Google Calendar SHALL share one refresh token with scopes exactly `gmail.readonly` and `calendar.events.readonly`. | Refresh requests asserted. | `internal/provider/gmail` test |
+| FR-PROV-2 | Gmail and Google Calendar SHALL share one refresh token with scopes exactly `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. | Refresh requests asserted. | `internal/provider/gmail` test |
 | FR-PROV-3 | All provider and JWKS traffic, the JWKS fetcher included, SHALL use one shared `http.Client` with timeouts of 5 s to dial, 5 s for TLS, 10 s for response headers and 30 s in total. | The transport's fields asserted; the JWKS fetcher is built on that client; a fake server that stalls its headers fails at 10 s. | `internal/provider` test |
 | FR-PROV-4 | Every response body SHALL be read through a 5 MiB cap; a larger body SHALL fail the request without parsing a prefix. | A 6 MiB fake response yields an error. | `internal/provider` test |
 | FR-PROV-5 | Every request SHALL carry the tool call's context. | Cancelling the context aborts a stalled fake request. | `internal/provider` test |
@@ -317,13 +317,13 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-AUTH-2 | The public paths on `LISTEN_ADDR` SHALL be exactly `/health` and `/.well-known/oauth-protected-resource`; `/metrics` is served only on `METRICS_ADDR`. | Each answers without a token; no other path does; `/metrics` on `LISTEN_ADDR` returns 401. | `internal/auth` test |
 | FR-AUTH-3 | A token SHALL be accepted only if signed RS256 by a key from the JWKS, its `aud` includes `MCP_CLIENT_ID`, its `iss` equals `OIDC_ISSUER` exactly (trailing slash included) and it is within its validity period, allowing 30 s of clock skew on `exp`, `nbf` and `iat`. | A token 20 s past `exp` passes and one 40 s past fails. A wrong signature, `alg` `none` or `HS256`, a wrong audience, an issuer differing by a trailing slash and an expired token each return 401; a valid one passes. | `internal/auth` test (test RSA key, `httptest` JWKS) |
 | FR-AUTH-4 | A missing or non-Bearer header SHALL return 401 with `WWW-Authenticate: Bearer realm="<MCP_BASE_URL>", resource_metadata="<MCP_BASE_URL>/.well-known/oauth-protected-resource"`. | Header asserted exactly. | `internal/auth` test |
-| FR-AUTH-5 | An invalid token, one whose `sub` is not a string included, SHALL return 401 with body `{"error":"invalid token"}`, echoing nothing of the token or the reason. | Body asserted for each invalid case, a numeric `sub` among them. | `internal/auth` test |
+| FR-AUTH-5 | An invalid token, one whose `sub` is present but not a string included, SHALL return 401 with body `{"error":"invalid token"}`, echoing nothing of the token or the reason. | Body asserted for each invalid case, a numeric `sub` among them. | `internal/auth` test |
 | FR-AUTH-6 | `/.well-known/oauth-protected-resource` SHALL return `resource`, `authorization_servers` and `bearer_methods_supported`. | JSON asserted. | `internal/auth` test |
 | FR-AUTH-7 | A valid token whose `sub` is missing or not in `ALLOWED_SUBJECTS` SHALL return 403 with `{"error":"forbidden"}`, the rejected `sub` logged. | Each case asserted; the log line names the `sub`. A listed `sub` among several passes. | `internal/auth` test |
 | FR-AUTH-8 | An empty or missing `ALLOWED_SUBJECTS` SHALL stop startup. | `""`, `" , "` and unset each fail. | `internal/config` test |
 | NFR-AUTH-1 | The JWKS SHALL be fetched from `OIDC_JWKS_URI` directly, without OIDC discovery, and its RSA keys parsed with the standard library. | No request for a discovery document in tests; keys with a non-RSA type, a missing `kid`, a `use` present and other than `sig`, or an `alg` present and other than `RS256` are ignored; a key with no `use` is accepted. | `internal/auth` test |
 | NFR-AUTH-2 | Signing keys SHALL be cached in process. A token naming an unknown key SHALL trigger a JWKS refetch at most once per 5 minutes after a successful fetch; a failed fetch SHALL be retried no sooner than 10 s later and does not start the 5-minute window. An unreachable JWKS SHALL NOT stop startup. | Two validations with a known key cause one fetch; a rotated key validates after one refetch; a burst of unknown-key tokens causes at most one refetch per window; started with the JWKS down, the server validates once it is back. | `internal/auth` test |
-| NFR-AUTH-3 | Authentication failures SHALL log the path and at most the first 30 characters of the header, never a whole token. | Log output asserted. | `internal/auth` test |
+| NFR-AUTH-3 | Authentication failures SHALL log the path and whether an `Authorization` header was present, never any byte of its value. | A canary token in the header is absent from the log. | `internal/auth` test |
 
 ### 9.13 Observability (`OBS`)
 
@@ -357,7 +357,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 |---|---|---|---|
 | FR-CFG-1 | Startup SHALL fail, naming the variable, when a required variable of §11.3 is missing or any variable of §11.3 is invalid. | Each required variable removed in turn; `TZ=America/Montreall` and `METRICS_ADDR` on `LISTEN_ADDR`'s port each fail. | `internal/config` table test |
 | FR-CFG-2 | A provider's variables SHALL be all present or all absent; a partial set SHALL stop startup. | `GOOGLE_CLIENT_ID` without `GOOGLE_CLIENT_SECRET` fails. | `internal/config` test |
-| FR-CFG-3 | `MCP_BASE_URL`, `OIDC_ISSUER` and `OIDC_JWKS_URI` SHALL be absolute URLs; `MCP_BASE_URL` SHALL use `https` and carry no trailing slash. | Invalid forms fail. | `internal/config` table test |
+| FR-CFG-3 | `MCP_BASE_URL`, `OIDC_ISSUER` and `OIDC_JWKS_URI` SHALL be absolute URLs; `MCP_BASE_URL` SHALL use `https` and carry no trailing slash; `OIDC_JWKS_URI` SHALL use `https`, except `http` to a cluster-local host ending in `.svc` or `.svc.cluster.local`. | Invalid forms fail; `http://idp.example/jwks` fails and `http://idp.auth.svc:9000/jwks` passes. | `internal/config` table test |
 | FR-CFG-4 | `ALLOWED_SUBJECTS` SHALL be split on commas and trimmed, with empty entries dropped. | `" a, ,b "` yields `a` and `b`. | `internal/config` test |
 | NFR-CFG-1 | The startup log SHALL name the configured variables and the enabled providers, never a secret's value. | Log asserted with canary secrets. | `internal/config` test |
 
@@ -366,7 +366,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-BOOT-1 | Microsoft tokens SHALL be obtained by the device-code flow on the `consumers` tenant with `offline_access Mail.Read`. | Requests asserted against a fake endpoint. | `cmd/bootstrap-tokens` test |
-| FR-BOOT-2 | Google tokens SHALL be obtained by the installed-app loopback flow with PKCE (`S256`) and a checked `state`, listening on `127.0.0.1` on a random port, with `gmail.readonly calendar.events.readonly`. | Listener address, PKCE pair, rejection of a mismatched `state` and scopes asserted. | `cmd/bootstrap-tokens` test |
+| FR-BOOT-2 | Google tokens SHALL be obtained by the installed-app loopback flow with PKCE (`S256`) and a checked `state`, listening on `127.0.0.1` on a random port, with the scopes of `FR-PROV-2`. | Listener address, PKCE pair, rejection of a mismatched `state` and scopes asserted. | `cmd/bootstrap-tokens` test |
 | FR-BOOT-3 | The loopback listener SHALL close after one callback or five minutes. | Both asserted. | `cmd/bootstrap-tokens` test |
 | FR-BOOT-4 | Refresh tokens SHALL be written to stdout only, everything else to stderr, and nothing to disk. | Output streams asserted; file-writing calls fail lint. | `cmd/bootstrap-tokens` test; `.golangci.yml` (`forbidigo`) |
 
@@ -415,7 +415,7 @@ These rows hold `deploy/`, the kustomize base an operator consumes and overlays 
 |---|---|---|---|
 | NFR-DEP-1 | `deploy/` SHALL be a self-contained kustomize base: no remote references, buildable offline under the default load restrictions, and valid against the Kubernetes schemas. | A `deploy` job, run when `deploy/**` changes, builds it offline and runs `kubeconform`. | `scripts/ci-deploy.sh`, `deploy` job |
 | NFR-DEP-2 | The namespace SHALL enforce Pod Security Standards `restricted`. | Label `pod-security.kubernetes.io/enforce: restricted`. | `deploy/namespace.yaml` |
-| NFR-DEP-3 | The container SHALL run with a read-only root filesystem as `65532:65532`, with `fsGroup: 65532` (`fsGroupChangePolicy: OnRootMismatch`) so the state volume is writable, no service-account token mounted and no volume besides the state volume. | Fields asserted over the built output. | `deploy/deployment.yaml`; `scripts/ci-deploy.sh` |
+| NFR-DEP-3 | The container SHALL run with a read-only root filesystem as `65532:65532`, with `fsGroup: 65532` (`fsGroupChangePolicy: OnRootMismatch`) so the state volume is writable, no service-account token mounted and no volume besides the state volume and the policy ConfigMap, mounted read-only at `POLICY_PATH`'s directory. | Fields asserted over the built output. | `deploy/deployment.yaml`; `scripts/ci-deploy.sh` |
 | NFR-DEP-4 | The container SHALL request 16 MiB of memory and be limited to 64 MiB. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-5 | The Deployment SHALL run one replica with the `Recreate` strategy. | Manifest fields (constraint C4). | `deploy/deployment.yaml` |
 | NFR-DEP-6 | A NetworkPolicy SHALL deny all traffic except ingress to the main port from the namespace the overlay labels as ingress and to the metrics port from the namespace it labels as monitoring, and egress to DNS on UDP and TCP 53, TCP 443 to any address outside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `169.254.0.0/16`, and the JWKS port only toward pods the overlay selects. | The built NetworkPolicy asserted, the four ranges in its `except` list; the Service exposes the main port only. | `deploy/networkpolicy.yaml`, `deploy/service.yaml`; `scripts/ci-deploy.sh` |
@@ -473,7 +473,7 @@ Every result is text: the framing line, then the items. A breaking change to a t
 | Variable | Required | Default | Validation |
 |---|---|---|---|
 | `OIDC_ISSUER` | Yes | | Absolute URL, compared exactly |
-| `OIDC_JWKS_URI` | Yes | | Absolute URL; its host joins the allowlist |
+| `OIDC_JWKS_URI` | Yes | | Absolute `https` URL, or `http` to a `.svc` host (`FR-CFG-3`); its host joins the allowlist |
 | `MCP_CLIENT_ID` | Yes | | Non-empty |
 | `MCP_BASE_URL` | Yes | | `https` URL, no trailing slash |
 | `ALLOWED_SUBJECTS` | Yes | | At least one subject |
