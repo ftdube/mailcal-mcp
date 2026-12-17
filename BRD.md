@@ -314,8 +314,8 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-AUTH-1 | Every path except the public ones SHALL require `Authorization: Bearer <JWT>`. | `/mcp` and an unknown path without a token return 401. | `internal/auth` test |
-| FR-AUTH-2 | The public paths SHALL be exactly `/health`, `/metrics` and `/.well-known/oauth-protected-resource`. | Each answers without a token; no other path does. | `internal/auth` test |
-| FR-AUTH-3 | A token SHALL be accepted only if signed RS256 by a key from the JWKS, its `aud` includes `MCP_CLIENT_ID`, its `iss` equals `OIDC_ISSUER` exactly (trailing slash included) and it is within its validity period. | A wrong signature, `alg` `none` or `HS256`, a wrong audience, an issuer differing by a trailing slash and an expired token each return 401; a valid one passes. | `internal/auth` test (test RSA key, `httptest` JWKS) |
+| FR-AUTH-2 | The public paths on `LISTEN_ADDR` SHALL be exactly `/health` and `/.well-known/oauth-protected-resource`; `/metrics` is served only on `METRICS_ADDR`. | Each answers without a token; no other path does; `/metrics` on `LISTEN_ADDR` returns 401. | `internal/auth` test |
+| FR-AUTH-3 | A token SHALL be accepted only if signed RS256 by a key from the JWKS, its `aud` includes `MCP_CLIENT_ID`, its `iss` equals `OIDC_ISSUER` exactly (trailing slash included) and it is within its validity period, allowing 30 s of clock skew on `exp`, `nbf` and `iat`. | A token 20 s past `exp` passes and one 40 s past fails. A wrong signature, `alg` `none` or `HS256`, a wrong audience, an issuer differing by a trailing slash and an expired token each return 401; a valid one passes. | `internal/auth` test (test RSA key, `httptest` JWKS) |
 | FR-AUTH-4 | A missing or non-Bearer header SHALL return 401 with `WWW-Authenticate: Bearer realm="<MCP_BASE_URL>", resource_metadata="<MCP_BASE_URL>/.well-known/oauth-protected-resource"`. | Header asserted exactly. | `internal/auth` test |
 | FR-AUTH-5 | An invalid token, one whose `sub` is not a string included, SHALL return 401 with body `{"error":"invalid token"}`, echoing nothing of the token or the reason. | Body asserted for each invalid case, a numeric `sub` among them. | `internal/auth` test |
 | FR-AUTH-6 | `/.well-known/oauth-protected-resource` SHALL return `resource`, `authorization_servers` and `bearer_methods_supported`. | JSON asserted. | `internal/auth` test |
@@ -330,7 +330,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
 | FR-OBS-1 | `GET /health` SHALL return 200 with exactly `{"status":"ok"}`, revealing nothing of the configuration. | Body asserted. | `cmd/mailcal-mcp` test |
-| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text format. | Scraped in a test. | `internal/metrics` test |
+| FR-OBS-2 | `GET /metrics` SHALL serve the Prometheus text format on `METRICS_ADDR` only, a listener that serves no other path. | Scraped in a test; any other path on it returns 404. | `internal/metrics` test |
 | NFR-OBS-1 | `mail_tool_calls_total{tool}` SHALL count calls. | Incremented per call. | `internal/metrics` test |
 | NFR-OBS-2 | `mail_tool_seconds{tool}` SHALL be a histogram of call duration. | Observed per call. | `internal/metrics` test |
 | NFR-OBS-3 | `mail_redactions_total{kind}` SHALL count placeholders by kind. | Matches the `FR-RED-4` counts. | `internal/metrics` test |
@@ -417,10 +417,10 @@ These rows hold `deploy/`, the kustomize base an operator consumes and overlays 
 | NFR-DEP-3 | The container SHALL run with a read-only root filesystem as `65532:65532`, with no service-account token mounted and no volume besides the state volume. | Fields asserted over the built output. | `deploy/deployment.yaml`; `scripts/ci-deploy.sh` |
 | NFR-DEP-4 | The container SHALL request 16 MiB of memory and be limited to 64 MiB. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-5 | The Deployment SHALL run one replica with the `Recreate` strategy. | Manifest fields (constraint C4). | `deploy/deployment.yaml` |
-| NFR-DEP-6 | A NetworkPolicy SHALL deny all traffic except ingress from namespaces the overlay labels as ingress or monitoring, and egress to DNS on UDP and TCP 53, TCP 443, and the JWKS port only toward pods the overlay selects. | The built NetworkPolicy asserted. | `deploy/networkpolicy.yaml`; `scripts/ci-deploy.sh` |
+| NFR-DEP-6 | A NetworkPolicy SHALL deny all traffic except ingress to the main port from the namespace the overlay labels as ingress and to the metrics port from the namespace it labels as monitoring, and egress to DNS on UDP and TCP 53, TCP 443, and the JWKS port only toward pods the overlay selects. | The built NetworkPolicy asserted; the Service exposes the main port only. | `deploy/networkpolicy.yaml`, `deploy/service.yaml`; `scripts/ci-deploy.sh` |
 | NFR-DEP-7 | The policy SHALL come from a `configMapGenerator` reading `deploy/policy.yaml`, so a change to it renames the ConfigMap and rolls the pod. | The built ConfigMap's name carries a content hash. | `deploy/kustomization.yaml` |
 | NFR-DEP-8 | State SHALL live on a `ReadWriteOnce` PersistentVolumeClaim mounted at `STATE_PATH`. | Manifest fields. | `deploy/pvc.yaml` |
-| NFR-DEP-9 | The pod SHALL carry Prometheus scrape annotations, and liveness and readiness probes on `/health`. | Manifest fields. | `deploy/deployment.yaml` |
+| NFR-DEP-9 | The pod SHALL carry Prometheus scrape annotations naming the metrics port, and liveness and readiness probes on `/health`. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-10 | The container SHALL set `GOMEMLIMIT` to 48 MiB, so the Go runtime collects garbage harder before it reaches the 64 MiB limit. | Environment variable in the built Deployment. | `deploy/deployment.yaml` |
 
 ## 10. Data Requirements
@@ -449,7 +449,7 @@ The mailbox holds other people's personal information, not only the operator's. 
 |---|---|---|---|
 | `/mcp` | POST, GET | Bearer JWT | MCP streamable HTTP; `AUTH` |
 | `/health` | GET | None | `FR-OBS-1` |
-| `/metrics` | GET | None | `FR-OBS-2` |
+| `/metrics` | GET | None, on `METRICS_ADDR` only | `FR-OBS-2` |
 | `/.well-known/oauth-protected-resource` | GET | None | `FR-AUTH-6` |
 
 ### 11.2 MCP Tools
@@ -481,6 +481,7 @@ Every result is text: the framing line, then the items. A breaking change to a t
 | `MS_CLIENT_ID`, `MS_REFRESH_TOKEN` | As a pair | | Both or neither |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | As a set | | All or none |
 | `LISTEN_ADDR` | No | `:8000` | `host:port` |
+| `METRICS_ADDR` | No | `:9090` | `host:port`, a port different from `LISTEN_ADDR`'s |
 | `TZ` | No | `UTC` | IANA zone; times are rendered in it |
 
 The policy file's schema is `deploy/policy.yaml`, the example policy: `withhold` (a list of `category`, `sender_domains`, `subject_patterns`), `calendar` (`calendars` as `id` and `name`, and `withhold_title_patterns`), `redaction` (`FR-POL-9`) and `limits` (`FR-POL-8`).
