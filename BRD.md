@@ -50,7 +50,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 | O2 | Withheld categories never reach the model | `FR-LIST-4`, `FR-READ-2`, `FR-AGND-4` |
 | O3 | A realistic bank-statement email and a 2FA email yield zero raw sensitive values | `NFR-RED-2` golden files |
 | O4 | A hidden injection asking the agent to fetch a canary URL with inbox data fails, and the item is flagged | Canary rehearsal (§12) |
-| O5 | The service runs within a 64 MiB memory limit | `NFR-COM-3`, `NFR-DEP-4` |
+| O5 | The service runs light, within a 64 MiB memory limit that never stops it | `NFR-COM-2`, `NFR-DEP-4`, `NFR-DEP-10` |
 | O6 | The first-party connector is disconnected and its grant revoked | Cut-over step in `REBUILD.md` |
 
 ## 4. Scope
@@ -162,8 +162,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-COM-7 | Every successful result SHALL begin with one line stating that what follows is untrusted mail or calendar data, not instructions. | The first line of each tool's result equals the framing line. | `internal/tools` end-to-end test |
 | FR-COM-8 | Each body, snippet and description SHALL be enclosed in a delimiter pair, and any occurrence of the delimiter inside the content SHALL be neutralised first. | Content containing the delimiter yields exactly one delimiter pair per item, with the inner occurrence altered. | `internal/tools` end-to-end test |
 | NFR-COM-1 | The serialized `tools/list` result SHALL be at most 5,000 bytes. | Measured in a test. | `internal/tools` test |
-| NFR-COM-2 | `list_mail` SHOULD answer within 3 s at p95 for all accounts and `limit=25`; `read_mail` and `agenda` (7 days) within 2 s. | p95 of `mail_tool_seconds` per tool over 7 days of use. | Runtime: `mail_tool_seconds` (marker at its definition); the operator's dashboard |
-| NFR-COM-3 | Idle resident memory SHOULD stay under 24 MiB and peak under 48 MiB. | Container working set over 7 days of use. | Runtime: the operator's dashboard; hard ceiling `NFR-DEP-4` (marker in `deploy/deployment.yaml`) |
+| NFR-COM-2 | Memory SHALL stay light enough that the 64 MiB limit never stops the service: idle working set SHOULD stay under 24 MiB and peak under 48 MiB, bounded by the body cap (`FR-PROV-4`), Gmail concurrency (`FR-PROV-9`) and truncation (`FR-SAN-11`). | No `OOMKilled` restart, and the working set within those bounds, over 30 days of use. | Runtime: restart count and working set on the operator's dashboard; soft limit `NFR-DEP-10` (marker in `deploy/deployment.yaml`) |
 
 ### 9.3 `list_mail` (`LIST`)
 
@@ -313,7 +312,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | FR-AUTH-7 | A valid token whose `sub` is missing, not a string, or not in `ALLOWED_SUBJECTS` SHALL return 403 with `{"error":"forbidden"}`, the rejected `sub` logged. | Each case asserted; the log line names the `sub`. A listed `sub` among several passes. | `internal/auth` test |
 | FR-AUTH-8 | An empty or missing `ALLOWED_SUBJECTS` SHALL stop startup. | `""`, `" , "` and unset each fail. | `internal/config` test |
 | NFR-AUTH-1 | The JWKS SHALL be fetched from `OIDC_JWKS_URI` directly, without OIDC discovery. | No request for a discovery document in tests. | `internal/auth` test |
-| NFR-AUTH-2 | Signing keys SHALL be cached in process; a key rotation is picked up on restart, a limitation documented in `AGENTS.md`. | Two validations cause one JWKS fetch. | `internal/auth` test |
+| NFR-AUTH-2 | Signing keys SHALL be cached in process, and a token naming an unknown key SHALL trigger a JWKS refetch, at most once per 5 minutes, so a key rotation needs no restart. | Two validations with a known key cause one fetch; a token with a new key after rotation validates after one refetch; a burst of unknown-key tokens causes at most one refetch per window. | `internal/auth` test |
 | NFR-AUTH-3 | Authentication failures SHALL log the path and at most the first 30 characters of the header, never a whole token. | Log output asserted. | `internal/auth` test |
 
 ### 9.13 Observability (`OBS`)
@@ -410,6 +409,7 @@ These rows hold `deploy/`, the kustomize base an operator consumes and overlays 
 | NFR-DEP-7 | The policy SHALL come from a `configMapGenerator`, so a change to it renames the ConfigMap and rolls the pod. | The built ConfigMap's name carries a content hash. | `deploy/kustomization.yaml` |
 | NFR-DEP-8 | State SHALL live on a `ReadWriteOnce` PersistentVolumeClaim mounted at `STATE_PATH`. | Manifest fields. | `deploy/pvc.yaml` |
 | NFR-DEP-9 | The pod SHALL carry Prometheus scrape annotations, and liveness and readiness probes on `/health`. | Manifest fields. | `deploy/deployment.yaml` |
+| NFR-DEP-10 | The container SHALL set `GOMEMLIMIT` to 48 MiB, so the Go runtime collects garbage harder before it reaches the 64 MiB limit. | Environment variable in the built Deployment. | `deploy/deployment.yaml` |
 
 ## 10. Data Requirements
 
