@@ -78,7 +78,7 @@ func Load(getenv func(string) string, log *slog.Logger) (*Config, error) {
 	}
 
 	if c.OIDCIssuer != "" {
-		if _, err := absoluteURL(c.OIDCIssuer); err != nil {
+		if err := identifierURL(c.OIDCIssuer); err != nil {
 			fail("OIDC_ISSUER", "%v", err)
 		}
 	}
@@ -88,10 +88,8 @@ func Load(getenv func(string) string, log *slog.Logger) (*Config, error) {
 		}
 	}
 	if c.MCPBaseURL != "" {
-		if u, err := absoluteURL(c.MCPBaseURL); err != nil {
+		if err := identifierURL(c.MCPBaseURL); err != nil {
 			fail("MCP_BASE_URL", "%v", err)
-		} else if u.Scheme != "https" {
-			fail("MCP_BASE_URL", "must use https")
 		} else if strings.HasSuffix(c.MCPBaseURL, "/") {
 			fail("MCP_BASE_URL", "must not end with a slash")
 		}
@@ -236,6 +234,31 @@ func absoluteURL(v string) (*url.URL, error) {
 		return nil, errors.New("not an http or https URL")
 	}
 	return u, nil
+}
+
+// identifierURL checks a URL used as an identifier: the issuer, compared
+// exactly against tokens, and the base URL, written into the
+// WWW-Authenticate challenge and the resource metadata. Both must be https
+// with nothing beyond scheme, host and path, and no character that would
+// break the quoted challenge.
+func identifierURL(v string) error {
+	u, err := absoluteURL(v)
+	if err != nil {
+		return err
+	}
+	switch {
+	case u.Scheme != "https":
+		return errors.New("must use https")
+	case u.User != nil:
+		return errors.New("must not hold credentials")
+	case u.RawQuery != "" || u.ForceQuery:
+		return errors.New("must not have a query")
+	case u.Fragment != "" || strings.Contains(v, "#"):
+		return errors.New("must not have a fragment")
+	case strings.ContainsFunc(v, func(r rune) bool { return r == '"' || r == '\\' || r <= ' ' || r == 0x7f }):
+		return errors.New("must not hold quotes, backslashes, spaces or control characters")
+	}
+	return nil
 }
 
 // jwksURL accepts https, or http only to a cluster-local Service, where the
