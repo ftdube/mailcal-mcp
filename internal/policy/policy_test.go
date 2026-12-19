@@ -242,6 +242,10 @@ func TestValidation(t *testing.T) {
 		"withhold:\n  - category: unverified\n    sender_domains: [a.example]\n",
 		"withhold:\n  - category: x\n",
 		"withhold:\n  - category: x\n    sender_domains: ['a b']\n",
+		"withhold:\n  - category: x\n    sender_domains: ['*']\n",
+		"withhold:\n  - category: x\n    sender_domains: ['*.bank.example']\n",
+		"withhold:\n  - category: x\n    sender_domains: ['-bank.example']\n",
+		"withhold:\n  - category: x\n    sender_domains: ['bank..example']\n",
 		"calendar:\n  calendars:\n    - id: primary\n",
 		"withhold: [\n",
 		"withhold: []\n---\nwithold: []\n",
@@ -249,6 +253,14 @@ func TestValidation(t *testing.T) {
 	} {
 		if _, err := Parse([]byte(doc), nil); err == nil {
 			t.Errorf("%q accepted", doc)
+		}
+	}
+}
+
+func TestDomainSyntaxAccepts(t *testing.T) {
+	for _, d := range []string{"bank.example", "Bank.Example.", "xn--mnchen-3ya.example", "münchen.example", "example"} {
+		if _, err := Parse([]byte("withhold:\n  - category: x\n    sender_domains: ['"+d+"']\n"), nil); err != nil {
+			t.Errorf("%q rejected: %v", d, err)
 		}
 	}
 }

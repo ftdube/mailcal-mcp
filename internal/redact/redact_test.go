@@ -391,3 +391,16 @@ func TestReviewCases(t *testing.T) {
 		{"write to a@4532-0151-1283-0366.example", "write to [EMAIL]"},
 	})
 }
+
+func TestSecondReviewCases(t *testing.T) {
+	run(t, Defaults(), []tc{
+		{"Your code: AbCd", "Your code: [CODE]"},
+		{"Your code: Below", "Your code: Below"},
+		{"Write to josé@münchen.example.", "Write to [EMAIL@münchen.example]."},
+		{"RAMQ trem 8403 0712", "RAMQ [HEALTH-CARD]"},
+		{"OHIP 1234-567-890-ab", "OHIP [HEALTH-CARD]"},
+		{"Permis t6516-070784-08", "Permis [LICENCE]"},
+		{"Licence a1234-56789-01234", "Licence [LICENCE]"},
+		{"passport gk654321", "passport [PASSPORT]"},
+	})
+}

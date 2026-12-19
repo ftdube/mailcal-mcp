@@ -292,3 +292,28 @@ func TestHTMLTextReviewCases(t *testing.T) {
 		}
 	}
 }
+
+func TestReduceURLsSecondReview(t *testing.T) {
+	cases := map[string]string{
+		"see münchen.example/path?t=x now":  "see [link: münchen.example] now",
+		"see 192.168.1.1/private?t=x now":   "see [link: 192.168.1.1] now",
+		"see 192.168.1.1:8080/a now":        "see [link: 192.168.1.1] now",
+		"see https://x.example/?t='val' ok": "see [link: x.example]' ok",
+		"'https://x.example/a'":             "'[link: x.example]'",
+		"get magnet:?xt=urn:btih:abc now":   "get [link] now",
+		"see web+app:/open?id=1":            "see [link]",
+		"Status:ok, at 10:30, TODO: fix":    "Status:ok, at 10:30, TODO: fix",
+	}
+	for in, want := range cases {
+		if got := ReduceURLs(in); got != want {
+			t.Errorf("ReduceURLs(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHTMLTextOverflowFailsClosed(t *testing.T) {
+	doc := strings.Repeat("<div>", maxDepth+maxOverflow+10) + "deep" + strings.Repeat("</div>", maxDepth+maxOverflow+10) + "after"
+	if got := visibleOf("before" + doc); got != "before" {
+		t.Errorf("got %.40q", got)
+	}
+}

@@ -12,15 +12,20 @@ import (
 var (
 	// A URL with a scheme, up to whitespace or a character that cannot be in
 	// an unquoted URL.
-	schemeURL = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*://[^\s<>"'\x60]*`)
-	// A scheme-less www. host, or a host (labels ending in an alphabetic TLD)
-	// followed by a path.
-	barehostURL = regexp.MustCompile(`(?i)(?:www\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)*|[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}/)[^\s<>"'\x60]*`)
+	schemeURL = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*://[^\s<>"\x60]*`)
+	// A scheme-less www. host, or a host (labels, internationalised ones
+	// included, ending in an alphabetic TLD) or IPv4 address followed by a
+	// path.
+	barehostURL = regexp.MustCompile(`(?i)(?:www\.[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*|(?:[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?/)[^\s<>"\x60]*`)
 	// A URI with no authority (data:, javascript:, mailto: ...): no host to
 	// keep, so it becomes [link].
-	opaqueURL  = regexp.MustCompile(`(?i)(?:data|javascript|vbscript|mailto|tel|sms|file|blob|about|intent|cid):[^\s<>"'\x60]+`)
-	hostPart   = regexp.MustCompile(`(?i)^(?:www\.)?[a-z0-9\-.]+`)
-	trailPunct = ".,;:!?)]}'\"»"
+	opaqueURL = regexp.MustCompile(`(?i)(?:data|javascript|vbscript|mailto|tel|sms|file|blob|about|intent|cid):[^\s<>"\x60]+`)
+	// Any other scheme without an authority (magnet:?xt=...): its payload
+	// starts with ? or / or carries a parameter, which ordinary field:value
+	// text does not.
+	genericOpaqueURL = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]{1,31}:(?:[?/][^\s<>"\x60]*|[^\s<>"\x60=]*=[^\s<>"\x60]*)`)
+	hostPart         = regexp.MustCompile(`(?i)^(?:www\.)?[\p{L}\p{N}\-.]+`)
+	trailPunct       = ".,;:!?)]}'\"»"
 )
 
 // ReduceURLs replaces every URL with [link: <host>]: the host lowercased,
@@ -32,7 +37,8 @@ func ReduceURLs(s string) string {
 	// not, since it may be part of an email address or a version number.
 	s = neutralize(s)
 	s = replaceURLs(s, schemeURL, hostOfSchemeURL, false)
-	s = replaceURLs(s, opaqueURL, func(string) string { return "" }, true)
+	s = replaceURLs(s, opaqueURL, noHost, true)
+	s = replaceURLs(s, genericOpaqueURL, noHost, true)
 	return replaceURLs(s, barehostURL, hostOfBareURL, true)
 }
 
@@ -103,6 +109,8 @@ func cleanHost(h string) string {
 		return -1
 	}, h)
 }
+
+func noHost(string) string { return "" }
 
 // trimURL drops trailing punctuation, keeping a closing parenthesis that
 // balances one inside the URL.

@@ -14,6 +14,9 @@ import (
 // matching end tag, never exceed it.
 const maxDepth = 256
 
+// maxOverflow bounds the overflow stack; past it the document is cut off.
+const maxOverflow = 1024
+
 // overflowSearch bounds how far down the overflow stack an end tag is matched.
 const overflowSearch = 32
 
@@ -110,6 +113,11 @@ func HTMLText(doc string) (visible, all string) {
 				continue
 			}
 			if len(overflow) > 0 || len(stack) >= maxDepth {
+				if len(overflow) >= maxOverflow {
+					// Fail closed: the rest of the document is dropped
+					// rather than holding unbounded state for it.
+					return vis.String(), every.String()
+				}
 				overflow = append(overflow, string(name))
 				continue
 			}

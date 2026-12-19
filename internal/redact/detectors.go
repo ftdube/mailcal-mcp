@@ -80,13 +80,14 @@ var codeStopwords = map[string]bool{
 	"suivant": true, "voici": true, "entrez": true, "saisir": true, "envoyé": true, "est": true,
 }
 
+// A weak code part is ASCII letters in any case that is not a common word.
 func weakCodePart(t string) bool {
 	for _, r := range t {
-		if r < 'a' || r > 'z' {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
 			return false
 		}
 	}
-	return !codeStopwords[t]
+	return !codeStopwords[strings.ToLower(t)]
 }
 
 // A strong code part is ASCII letters and digits, with a digit or all upper
@@ -110,7 +111,8 @@ func strongCodePart(t string) bool {
 func codeLen(n int) bool { return n >= 4 && n <= 8 }
 
 // FR-RED-21: email addresses.
-var email = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@([a-z0-9](?:[a-z0-9\-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?)*\.[a-z]{2,})`)
+// Internationalised local parts and domains included.
+var email = regexp.MustCompile(`[\p{L}\p{M}\p{N}._%+\-]+@([\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]*[\p{L}\p{N}])?)*\.\p{L}{2,})`)
 
 func findEmails(s string, o Options) []match {
 	var out []match
@@ -234,7 +236,7 @@ func findSINs(s string, _ Options) []match {
 }
 
 // FR-RED-11: Quebec health insurance numbers.
-var healthQC = regexp.MustCompile(`[A-Z]{4} ?\d{4} ?\d{4}`)
+var healthQC = regexp.MustCompile(`(?i)[A-Z]{4} ?\d{4} ?\d{4}`)
 
 func findHealthCardsQC(s string, _ Options) []match {
 	return simple(s, healthQC, false, nil, "[HEALTH-CARD]")
@@ -243,7 +245,7 @@ func findHealthCardsQC(s string, _ Options) []match {
 // FR-RED-12: Ontario health card numbers, after a keyword.
 var (
 	healthONKeyword = regexp.MustCompile(`(?i)\b(?:ohip|health\s+card|carte\s+santé|carte\s+d'assurance[\s-]maladie)`)
-	healthONValue   = regexp.MustCompile(`\d{4}[ \-]?\d{3}[ \-]?\d{3}(?:[ \-]?[A-Z]{2})?`)
+	healthONValue   = regexp.MustCompile(`\d{4}[ \-]?\d{3}[ \-]?\d{3}(?:[ \-]?[A-Za-z]{2})?`)
 )
 
 func findHealthCardsON(s string, _ Options) []match {
@@ -254,8 +256,8 @@ func findHealthCardsON(s string, _ Options) []match {
 // Separate patterns: with one alternation, the shorter form would win at a
 // position and the longer one never be tried there.
 var (
-	licenceQC = regexp.MustCompile(`[A-Z]\d{4}-?\d{6}-?\d{2}`)
-	licenceON = regexp.MustCompile(`[A-Z]\d{4}-?\d{5}-?\d{5}`)
+	licenceQC = regexp.MustCompile(`(?i)[A-Z]\d{4}-?\d{6}-?\d{2}`)
+	licenceON = regexp.MustCompile(`(?i)[A-Z]\d{4}-?\d{5}-?\d{5}`)
 )
 
 func findLicences(s string, _ Options) []match {
@@ -266,7 +268,7 @@ func findLicences(s string, _ Options) []match {
 // FR-RED-14: passport numbers, after a keyword.
 var (
 	passportKeyword = regexp.MustCompile(`(?i)\b(?:passport|passeport)\b`)
-	passportValue   = regexp.MustCompile(`[A-Z]{2}\d{6}`)
+	passportValue   = regexp.MustCompile(`(?i)[A-Z]{2}\d{6}`)
 )
 
 func findPassports(s string, _ Options) []match {

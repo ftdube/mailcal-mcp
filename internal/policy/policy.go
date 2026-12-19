@@ -95,6 +95,9 @@ type rawPolicy struct {
 	} `yaml:"limits"`
 }
 
+// domainSyntax is DNS label syntax, internationalised labels included.
+var domainSyntax = regexp.MustCompile(`^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]{0,61}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}\-]{0,61}[\p{L}\p{N}])?)*$`)
+
 // Load reads and validates the policy at path. It is called once, at startup.
 func Load(path string, log *slog.Logger) (*Policy, error) {
 	data, err := os.ReadFile(path) // #nosec G304 -- the operator configures this path; no tool input reaches it
@@ -139,8 +142,8 @@ func Parse(data []byte, log *slog.Logger) (*Policy, error) {
 		rule := Rule{Category: cat}
 		for j, d := range r.SenderDomains {
 			d = strings.Trim(strings.ToLower(strings.TrimSpace(d)), ".")
-			if d == "" || strings.ContainsAny(d, " @/") {
-				errs = append(errs, fmt.Errorf("%s.sender_domains[%d]: not a domain", where, j))
+			if !domainSyntax.MatchString(d) {
+				errs = append(errs, fmt.Errorf("%s.sender_domains[%d]: not a domain (no wildcards: a domain already matches its subdomains)", where, j))
 				continue
 			}
 			rule.SenderDomains = append(rule.SenderDomains, d)
