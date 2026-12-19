@@ -361,6 +361,15 @@ func TestPersistFailureKeepsTokenInMemory(t *testing.T) {
 		t.Errorf("counts %v, log %s", h.rec.seen, h.log)
 	}
 
+	// A cached answer retries the write first, and still serves while it
+	// fails.
+	if _, err := s.For("outlook").Token(ctx); err != nil || h.idp.hits.Load() != 1 {
+		t.Fatalf("cached call: %v, %d hits", err, h.idp.hits.Load())
+	}
+	if _, err := os.Stat(filepath.Join(h.dir, FileName)); err == nil {
+		t.Fatal("written into a read-only directory")
+	}
+
 	// The next refresh uses the rotated token from memory and retries the
 	// write.
 	if err := os.Chmod(h.dir, 0o700); err != nil { // #nosec G302 -- restoring a test directory

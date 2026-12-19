@@ -189,6 +189,13 @@ func (s *Store) token(ctx context.Context, name, stale string, force bool) (stri
 	}
 	fresh := e.access != "" && s.now().Before(e.expires.Add(-expirySkew))
 	if fresh && (!force || e.access != stale) {
+		// A rotated token still only in memory is written before any cached
+		// answer; if the write fails again, the token in memory still serves.
+		if e.dirty {
+			if err := s.persist(name, e); err == nil {
+				e.dirty = false
+			}
+		}
 		return e.access, nil
 	}
 	return s.redeem(ctx, e)

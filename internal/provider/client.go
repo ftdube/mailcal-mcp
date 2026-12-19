@@ -21,9 +21,9 @@ const (
 	TotalTimeout          = 30 * time.Second
 )
 
-// Hosts are the provider hosts the shared client may reach, on https port
-// 443 only.
-var Hosts = []string{
+// hosts are the provider hosts the shared client may reach, on https port
+// 443 only. An array, unexported, so no caller can widen it.
+var hosts = [...]string{
 	"login.microsoftonline.com",
 	"graph.microsoft.com",
 	"oauth2.googleapis.com",
@@ -38,7 +38,7 @@ var errRedirects = errors.New("too many redirects")
 // JWKS origin, when given, joins it exactly.
 func NewClient(jwksURI string) (*http.Client, error) {
 	allow := allowlist{}
-	for _, h := range Hosts {
+	for _, h := range hosts {
 		allow[origin{"https", h, "443"}] = true
 	}
 	if jwksURI != "" {
