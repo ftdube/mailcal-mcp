@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/mail"
 	"os"
@@ -109,6 +110,14 @@ func Parse(data []byte, log *slog.Logger) (*Policy, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&raw); err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	// One document only: a second would otherwise go unvalidated.
+	var extra rawPolicy
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("more than one YAML document")
+		}
 		return nil, fmt.Errorf("policy: %w", err)
 	}
 

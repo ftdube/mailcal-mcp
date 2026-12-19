@@ -63,10 +63,12 @@ var detectors = []detector{
 	{kind: "NUMBER", find: findLongNumbers, on: func(o Options) bool { return o.LongNumbers }},
 }
 
-// longDigits marks a placeholder that holds a run of digits long enough to be
-// an identifier itself; such a placeholder is not protected, so the digits
-// inside it are still redacted.
-var longDigits = regexp.MustCompile(`\d{9,}`)
+// maxPlaceholderDigits is the largest digit group (sanitize.DigitGroup) a
+// protected placeholder may hold.
+// No placeholder this package or sanitize generates holds more, so a
+// lookalike carrying an identifier (`[EMAIL@4532-0151-1283-0366.example]`)
+// is not protected and its digits are still redacted.
+const maxPlaceholderDigits = 8
 
 // Redact replaces every detected identifier in s and counts the
 // placeholders by kind. Existing placeholders are left as they are, so
@@ -119,7 +121,7 @@ func replace(s string, ms []match) string {
 func protectedSpans(s string) [][]int {
 	var out [][]int
 	for _, sp := range sanitize.Placeholder.FindAllStringIndex(s, -1) {
-		if !longDigits.MatchString(s[sp[0]:sp[1]]) {
+		if sanitize.DigitGroup(s[sp[0]:sp[1]]) <= maxPlaceholderDigits {
 			out = append(out, sp)
 		}
 	}

@@ -10,9 +10,12 @@ import (
 )
 
 // maxDepth bounds element nesting; deeper content is dropped. Elements past
-// it are only counted, so the open-element stack, and the search for a
+// it go on a separate overflow stack, so the main stack, and the search for a
 // matching end tag, never exceed it.
 const maxDepth = 256
+
+// overflowSearch bounds how far down the overflow stack an end tag is matched.
+const overflowSearch = 32
 
 // Elements whose content is never visible text.
 var dropped = map[atom.Atom]bool{
@@ -52,7 +55,7 @@ func HTMLText(doc string) (visible, all string) {
 	z := html.NewTokenizer(strings.NewReader(doc))
 	var vis, every strings.Builder
 	stack := make([]frame, 0, 32)
-	overflow := 0
+	var overflow []string
 	dropDepth, hiddenDepth := 0, 0
 
 	newline := func() {
@@ -66,7 +69,7 @@ func HTMLText(doc string) (visible, all string) {
 			// EOF; a strings.Reader cannot fail otherwise.
 			return vis.String(), every.String()
 		case html.TextToken:
-			if overflow > 0 || dropDepth > 0 {
+			if len(overflow) > 0 || dropDepth > 0 {
 				continue
 			}
 			t := string(z.Text())
@@ -75,7 +78,7 @@ func HTMLText(doc string) (visible, all string) {
 				vis.WriteString(t)
 			}
 		case html.CommentToken:
-			if overflow == 0 && dropDepth == 0 {
+			if len(overflow) == 0 && dropDepth == 0 {
 				every.WriteString(" " + string(z.Text()) + " ")
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
@@ -94,17 +97,20 @@ func HTMLText(doc string) (visible, all string) {
 					hide = hide || strings.EqualFold(strings.TrimSpace(string(v)), "true")
 				}
 			}
-			if block[a] && overflow == 0 {
+			if block[a] && len(overflow) == 0 {
 				newline()
-			} else if (a == atom.Td || a == atom.Th) && overflow == 0 {
+			} else if (a == atom.Td || a == atom.Th) && len(overflow) == 0 {
 				vis.WriteByte(' ')
 				every.WriteByte(' ')
 			}
-			if void[a] || tt == html.SelfClosingTagToken {
+			// HTML ignores the self-closing slash on non-void elements, so
+			// `<div hidden/>` opens a hidden element; only foreign roots
+			// (svg, math) really close themselves.
+			if void[a] || (tt == html.SelfClosingTagToken && (a == atom.Svg || a == atom.Math)) {
 				continue
 			}
-			if overflow > 0 || len(stack) >= maxDepth {
-				overflow++
+			if len(overflow) > 0 || len(stack) >= maxDepth {
+				overflow = append(overflow, string(name))
 				continue
 			}
 			f := frame{name: string(name), drop: dropped[a], hidden: hide}
@@ -117,8 +123,15 @@ func HTMLText(doc string) (visible, all string) {
 			}
 		case html.EndTagToken:
 			name, _ := z.TagName()
-			if overflow > 0 {
-				overflow--
+			if len(overflow) > 0 {
+				// Only a matching end tag closes an element past the depth
+				// limit; the search is bounded so it stays linear.
+				for i := len(overflow) - 1; i >= 0 && i >= len(overflow)-overflowSearch; i-- {
+					if overflow[i] == string(name) {
+						overflow = overflow[:i]
+						break
+					}
+				}
 				continue
 			}
 			if block[atom.Lookup(name)] {
@@ -157,9 +170,9 @@ func hiddenStyle(style string) bool {
 			continue
 		}
 		prop = strings.ToLower(strings.TrimSpace(prop))
-		val = strings.ToLower(strings.TrimSpace(val))
-		val = strings.TrimSpace(strings.TrimSuffix(val, "!important"))
-		val = strings.Join(strings.Fields(val), "")
+		// Whitespace first, so `none ! important` loses its suffix too.
+		val = strings.Join(strings.Fields(strings.ToLower(val)), "")
+		val = strings.TrimSuffix(val, "!important")
 		switch prop {
 		case "display":
 			if val == "none" {

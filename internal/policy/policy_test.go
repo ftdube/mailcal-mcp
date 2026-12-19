@@ -244,6 +244,8 @@ func TestValidation(t *testing.T) {
 		"withhold:\n  - category: x\n    sender_domains: ['a b']\n",
 		"calendar:\n  calendars:\n    - id: primary\n",
 		"withhold: [\n",
+		"withhold: []\n---\nwithold: []\n",
+		"withhold: []\n---\nwithhold: []\n",
 	} {
 		if _, err := Parse([]byte(doc), nil); err == nil {
 			t.Errorf("%q accepted", doc)

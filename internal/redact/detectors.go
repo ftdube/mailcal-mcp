@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/ftdube/mailcal-mcp/internal/sanitize"
 )
 
 // FR-RED-6: one-time codes and passwords.
@@ -23,23 +25,13 @@ func findCodes(s string, _ Options) []match {
 		limit := k[1] + runeBytes(s[k[1]:], window)
 		rest := s[k[1]:min(len(s), limit+64)]
 		toks := codeToken.FindAllStringIndex(rest, -1)
-		for i, t := range toks {
-			if k[1]+t[0] > limit {
-				break
-			}
-			first := rest[t[0]:t[1]]
-			// A code split once by a space or hyphen.
-			if i+1 < len(toks) && toks[i+1][0] == t[1]+1 && (rest[t[1]] == ' ' || rest[t[1]] == '-') {
-				second := rest[toks[i+1][0]:toks[i+1][1]]
-				if codePart(first) && codePart(second) && codeLen(len(first)+len(second)) {
-					out = append(out, match{k[1] + t[0], k[1] + toks[i+1][1], "[CODE]"})
-					break
-				}
-			}
-			if codePart(first) && codeLen(len(first)) {
-				out = append(out, match{k[1] + t[0], k[1] + t[1], "[CODE]"})
-				break
-			}
+		// A token with a digit or in capitals is preferred; only when the
+		// window has none is an all-lowercase word taken, so "your code
+		// below: X7K2" redacts X7K2, and "code: abcd" still redacts abcd.
+		if m, ok := codeIn(rest, toks, k[1], limit, strongCodePart); ok {
+			out = append(out, m)
+		} else if m, ok := codeIn(rest, toks, k[1], limit, weakCodePart); ok {
+			out = append(out, m)
 		}
 	}
 	for _, k := range passwordKeyword.FindAllStringIndex(s, -1) {
@@ -59,9 +51,47 @@ func findCodes(s string, _ Options) []match {
 	return sortMatches(out)
 }
 
-// A code part is ASCII letters and digits, with a digit or all upper case,
-// so the words around a code ("is", "below") are not taken for it.
-func codePart(t string) bool {
+func codeIn(rest string, toks [][]int, base, limit int, part func(string) bool) (match, bool) {
+	for i, t := range toks {
+		if base+t[0] > limit {
+			break
+		}
+		first := rest[t[0]:t[1]]
+		// A code split once by a space or hyphen.
+		if i+1 < len(toks) && toks[i+1][0] == t[1]+1 && (rest[t[1]] == ' ' || rest[t[1]] == '-') {
+			second := rest[toks[i+1][0]:toks[i+1][1]]
+			if part(first) && part(second) && codeLen(len(first)+len(second)) {
+				return match{base + t[0], base + toks[i+1][1], "[CODE]"}, true
+			}
+		}
+		if part(first) && codeLen(len(first)) {
+			return match{base + t[0], base + t[1], "[CODE]"}, true
+		}
+	}
+	return match{}, false
+}
+
+// Words that follow a code keyword without being the code.
+var codeStopwords = map[string]bool{
+	"below": true, "above": true, "here": true, "that": true, "this": true, "will": true, "expires": true,
+	"valid": true, "your": true, "from": true, "with": true, "sent": true, "only": true, "when": true,
+	"enter": true, "used": true, "follows": true, "code": true, "codes": true, "please": true, "into": true,
+	"votre": true, "valide": true, "expire": true, "avec": true, "pour": true, "dans": true, "sera": true,
+	"suivant": true, "voici": true, "entrez": true, "saisir": true, "envoyé": true, "est": true,
+}
+
+func weakCodePart(t string) bool {
+	for _, r := range t {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return !codeStopwords[t]
+}
+
+// A strong code part is ASCII letters and digits, with a digit or all upper
+// case, so the words around a code ("is", "below") are not taken for it.
+func strongCodePart(t string) bool {
 	hasDigit, upper := false, true
 	for _, r := range t {
 		switch {
@@ -93,7 +123,7 @@ func findEmails(s string, o Options) []match {
 		}
 		domain := strings.ToLower(s[m[2]:m[3]])
 		repl := "[EMAIL@" + domain + "]"
-		if o.DropEmailDomain || longDigits.MatchString(domain) {
+		if o.DropEmailDomain || sanitize.DigitGroup(domain) > maxPlaceholderDigits {
 			repl = "[EMAIL]"
 		}
 		out = append(out, match{m[0], m[1], repl})
@@ -112,7 +142,7 @@ func findTokens(s string, _ Options) []match {
 
 // FR-RED-8: IBANs, by the mod-97 check. A spaced candidate may run into a
 // following word, so shorter prefixes are tried.
-var iban = regexp.MustCompile(`[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]){11,30}`)
+var iban = regexp.MustCompile(`(?i)[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]){11,30}`)
 
 func findIBANs(s string, _ Options) []match {
 	var out []match
@@ -126,7 +156,7 @@ func findIBANs(s string, _ Options) []match {
 			}
 		}
 		for n := len(compact); n >= 15; n-- {
-			if bounded(s, m[0], ends[n-1], false) && mod97(string(compact[:n])) {
+			if bounded(s, m[0], ends[n-1], false) && mod97(strings.ToUpper(string(compact[:n]))) {
 				out = append(out, match{m[0], ends[n-1], "[IBAN]"})
 				break
 			}
@@ -282,17 +312,24 @@ func findPostalCodes(s string, _ Options) []match {
 // FR-RED-18: civic addresses: an English street type after the name, or a
 // French one before it.
 var (
-	addressEN = regexp.MustCompile(`\d{1,6}(?:-\d{1,4})?\s+(?:[A-Z0-9][\w'.\-]*\s+){1,4}` +
-		`(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Court|Ct|Crescent|Cres|Way|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy)\b\.?` +
-		`(?:,?\s+(?:Apt|Apartment|Suite|Unit|#)\.?\s*[\w\-]+)?`)
-	addressFR = regexp.MustCompile(`\d{1,6}(?:-\d{1,4})?,?\s+` +
+	// Street types that are rarely ordinary words match in any case; the
+	// others (Drive, Way, Place ...) only capitalised, after capitalised names.
+	addressEN = regexp.MustCompile(`\d{1,6}(?:-\d{1,4})?\s+(?:[\p{L}\p{N}][\p{L}\p{M}\p{N}'.\-]*\s+){1,3}` +
+		`(?i:street|st|avenue|ave|road|rd|boulevard|blvd|crescent|cres|terrace|parkway|pkwy|highway|hwy)\b\.?` + addressUnitEN)
+	addressENStrict = regexp.MustCompile(`\d{1,6}(?:-\d{1,4})?\s+(?:[\p{Lu}\p{N}][\p{L}\p{M}\p{N}'.\-]*\s+){1,3}` +
+		`(?:Drive|Dr|Lane|Ln|Court|Ct|Way|Place|Pl)\b\.?` + addressUnitEN)
+	addressUnitEN = `(?:,?\s+(?i:apt|apartment|suite|unit|#)\.?\s*[\w\-]+)?`
+	addressFR     = regexp.MustCompile(`\d{1,6}(?:-\d{1,4})?,?\s+` +
 		`(?i:rue|avenue|av\.|boulevard|boul\.|chemin|ch\.|place|rang|route|côte|cote|montée|montee|impasse|allée|allee|croissant|terrasse|promenade)\s+` +
-		`(?:(?:de|du|des|la|le|l'|d'|Saint|Sainte|St|Ste)[\s\-]*)*\p{Lu}[\p{L}'\-]*(?:[\s\-]\p{Lu}[\p{L}'\-]*){0,3}` +
+		// The first name word in any case; later ones only capitalised, so
+		// trailing ordinary words are not taken.
+		`(?:(?i:de|du|des|la|le|l'|d'|saint|sainte|st|ste)[\s\-]*)*[\p{L}][\p{L}\p{M}'\-]*(?:[\s\-](?:(?i:de|du|des|la|le)\s+)?\p{Lu}[\p{L}\p{M}'\-]*){0,3}` +
 		`(?:,?\s+(?i:app\.?|appartement|bureau|suite|#)\s*[\w\-]+)?`)
 )
 
 func findAddresses(s string, _ Options) []match {
-	out := simple(s, addressEN, false, nil, "[ADDRESS]")
+	out := simple(s, addressEN, false, notPhrase, "[ADDRESS]")
+	out = append(out, simple(s, addressENStrict, false, nil, "[ADDRESS]")...)
 	out = append(out, simple(s, addressFR, false, nil, "[ADDRESS]")...)
 	return sortMatches(out)
 }
@@ -319,4 +356,20 @@ func sortMatches(ms []match) []match {
 		return b.end - a.end
 	})
 	return ms
+}
+
+// Words that make "2 kids crossed the street" a phrase, not an address.
+var addressStopwords = map[string]bool{
+	"the": true, "a": true, "an": true, "on": true, "in": true, "at": true, "to": true, "of": true, "and": true,
+	"or": true, "my": true, "our": true, "your": true, "this": true, "that": true, "across": true, "down": true,
+	"up": true, "along": true, "from": true, "into": true, "crossed": true, "same": true, "other": true,
+}
+
+func notPhrase(m string) bool {
+	for _, w := range strings.Fields(m) {
+		if addressStopwords[strings.ToLower(w)] {
+			return false
+		}
+	}
+	return true
 }

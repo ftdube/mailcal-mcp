@@ -16,8 +16,11 @@ var (
 	// A scheme-less www. host, or a host (labels ending in an alphabetic TLD)
 	// followed by a path.
 	barehostURL = regexp.MustCompile(`(?i)(?:www\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)*|[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}/)[^\s<>"'\x60]*`)
-	hostPart    = regexp.MustCompile(`(?i)^(?:www\.)?[a-z0-9\-.]+`)
-	trailPunct  = ".,;:!?)]}'\"»"
+	// A URI with no authority (data:, javascript:, mailto: ...): no host to
+	// keep, so it becomes [link].
+	opaqueURL  = regexp.MustCompile(`(?i)(?:data|javascript|vbscript|mailto|tel|sms|file|blob|about|intent|cid):[^\s<>"'\x60]+`)
+	hostPart   = regexp.MustCompile(`(?i)^(?:www\.)?[a-z0-9\-.]+`)
+	trailPunct = ".,;:!?)]}'\"»"
 )
 
 // ReduceURLs replaces every URL with [link: <host>]: the host lowercased,
@@ -27,7 +30,9 @@ var (
 func ReduceURLs(s string) string {
 	// A scheme URL is reduced even when glued to a word; a bare host is
 	// not, since it may be part of an email address or a version number.
+	s = neutralize(s)
 	s = replaceURLs(s, schemeURL, hostOfSchemeURL, false)
+	s = replaceURLs(s, opaqueURL, func(string) string { return "" }, true)
 	return replaceURLs(s, barehostURL, hostOfBareURL, true)
 }
 
@@ -47,13 +52,15 @@ func replaceURLs(s string, re *regexp.Regexp, host func(string) string, standalo
 				continue
 			}
 		}
-		raw := strings.TrimRight(s[start:end], trailPunct)
+		raw := trimURL(s[start:end])
 		if raw == "" {
 			continue
 		}
 		end = start + len(raw)
 		b.WriteString(s[last:start])
-		if h := host(raw); h != "" {
+		// A host holding nine or more digits may itself be an identifier
+		// (a card or account number as a subdomain): drop it.
+		if h := host(raw); h != "" && DigitGroup(h) < 9 {
 			b.WriteString("[link: " + h + "]")
 		} else {
 			b.WriteString("[link]")
@@ -95,6 +102,49 @@ func cleanHost(h string) string {
 		}
 		return -1
 	}, h)
+}
+
+// trimURL drops trailing punctuation, keeping a closing parenthesis that
+// balances one inside the URL.
+func trimURL(raw string) string {
+	for raw != "" {
+		r, size := utf8.DecodeLastRuneInString(raw)
+		if !strings.ContainsRune(trailPunct, r) {
+			break
+		}
+		if r == ')' && strings.Count(raw, "(") >= strings.Count(raw, ")") {
+			break
+		}
+		raw = raw[:len(raw)-size]
+	}
+	return raw
+}
+
+// DigitGroup returns the most digits in one group of s, where a group is
+// digits joined only by single spaces, hyphens or dots, as identifiers are
+// written: 4532-0151-1283-0366 is one group of 16, a1b2c3 three of 1.
+func DigitGroup(s string) int {
+	best, n := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9':
+			n++
+			best = max(best, n)
+		case (c == '-' || c == ' ' || c == '.') && n > 0 && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9':
+		default:
+			n = 0
+		}
+	}
+	return best
+}
+
+// neutralize turns placeholder lookalikes already in the source text into
+// parentheses, so later stages never mistake them for their own output and
+// skip what they hold.
+func neutralize(s string) string {
+	return Placeholder.ReplaceAllStringFunc(s, func(m string) string {
+		return "(" + m[1:len(m)-1] + ")"
+	})
 }
 
 // Overlaps reports whether [start, end) meets any of spans, which must be

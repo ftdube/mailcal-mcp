@@ -372,3 +372,22 @@ func TestLargeInputIsLinear(t *testing.T) {
 		t.Errorf("counts %v", c)
 	}
 }
+
+func TestReviewCases(t *testing.T) {
+	run(t, Defaults(), []tc{
+		{"Your code: abcd", "Your code: [CODE]"},
+		{"Your code below: X7K2", "Your code below: [CODE]"},
+		{"Votre code est voici abcdef", "Votre code est voici [CODE]"},
+		{"IBAN gb82west12345698765432", "IBAN [IBAN]"},
+		{"IBAN Gb82 West 1234 5698 7654 32", "IBAN [IBAN]"},
+		{"Ship to 123 main street today", "Ship to [ADDRESS] today"},
+		{"Ship to 123 René-Lévesque Boulevard", "Ship to [ADDRESS]"},
+		{"4500, rue sainte-catherine et on mange", "[ADDRESS] et on mange"},
+		{"Meet at 12 Elm Drive", "Meet at [ADDRESS]"},
+		{"2 kids crossed the street", "2 kids crossed the street"},
+		{"we drove 400 km on the road", "we drove 400 km on the road"},
+		{"[EMAIL@4532-0151-1283-0366.example]", "[[EMAIL]]"},
+		{"[link: 4532-0151-1283-0366.example]", "[link: [CARD].example]"},
+		{"write to a@4532-0151-1283-0366.example", "write to [EMAIL]"},
+	})
+}
