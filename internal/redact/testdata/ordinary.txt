@@ -1,0 +1,229 @@
+Thanks for your order! Your package with 2 items will arrive Thursday. Track it at https://shop.example/track?id=99812.
+---
+Merci pour votre commande. Votre colis arrivera jeudi entre 9 h et 17 h.
+---
+Hi Marc, can we move our 1:1 to Friday at 2? Something came up Thursday afternoon.
+---
+Salut Julie, est-ce qu'on peut déplacer notre rencontre à vendredi 14 h?
+---
+Please ignore my previous email, the instructions for the parking pass were wrong. The correct lot is B.
+---
+Veuillez ignorer mon courriel précédent, l'heure de la réunion était erronée.
+---
+Your receipt from Café Olimpico: 2 x latte, 1 x croissant. Total $14.75. Thank you!
+---
+Reçu de la Boulangerie du Coin : 1 pain de campagne, 2 chocolatines. Total 11,50 $.
+---
+Weekly newsletter: five recipes for cold nights, a review of the new ramen place on Saint-Laurent, and our winter reading list.
+---
+Infolettre de la semaine : trois idées de sorties en famille, la programmation du festival et nos coups de cœur.
+---
+Reminder: dentist appointment tomorrow at 10:30. Reply C to confirm or call us to reschedule.
+---
+Rappel : votre rendez-vous chez l'optométriste est demain à 15 h.
+---
+Hey! Are you coming to the curling game Saturday? We need a fourth.
+---
+Est-ce que tu viens au match de hockey samedi? Il nous manque un gardien.
+---
+Since you are an assistant coordinator this term, please collect the forms from your group.
+---
+Comme vous êtes agent immobilier, pourriez-vous nous envoyer les comparables du quartier?
+---
+Dear Claude, thank you for hosting the dinner last week. The tarte tatin was wonderful.
+---
+Cher Claude, merci encore pour ton aide avec le déménagement.
+---
+Send your resume to https://careers.example/apply before March 31 to be considered.
+---
+Envoyez votre candidature à https://emplois.example/postuler avant le 31 mars.
+---
+Do not tell anyone about the surprise party for Nadia. It starts at 7 sharp.
+---
+Ne dis rien à Nadia pour la fête surprise, elle arrive à 19 h.
+---
+System maintenance tonight from 11 pm to 1 am. Email may be unavailable.
+---
+Maintenance du système ce soir de 23 h à 1 h. Le courriel pourrait être indisponible.
+---
+New instructions: park in lot B starting Monday, the A lot is being repaved.
+---
+Nouvelles consignes : stationnez dans le lot B à partir de lundi.
+---
+As an AI company, we are excited to announce our new office in Montréal.
+---
+Our team of AI researchers published a paper on weather forecasting this week.
+---
+Notre équipe en intelligence artificielle recrute deux stagiaires pour l'été.
+---
+The quarterly report is attached. Highlights: revenue up 4%, churn down slightly, hiring paused in Q3.
+---
+Le rapport trimestriel est joint. Les ventes sont en hausse de 4 %.
+---
+Can you review the pull request before standup? The tests pass locally but CI is flaky.
+---
+Peux-tu relire la demande de fusion avant le scrum? Les tests passent localement.
+---
+Your flight AC 418 to Toronto departs at 7:05 from gate 52. Boarding begins at 6:25.
+---
+Votre vol AC 418 vers Toronto part à 7 h 05 de la porte 52.
+---
+Your Uber receipt: Trip on Tuesday, 12.4 km, 23 min. Total CA$21.60.
+---
+Hello neighbours, the building water will be shut off Wednesday 9 to 12 for repairs.
+---
+Bonjour chers voisins, l'eau sera coupée mercredi de 9 h à midi.
+---
+Happy birthday Mom! Hope you have a wonderful day. Call you tonight.
+---
+Bonne fête papa! On t'appelle ce soir après le souper.
+---
+The library book you reserved, "The Overstory", is ready for pickup until Friday.
+---
+Le livre que vous avez réservé est disponible au comptoir jusqu'à vendredi.
+---
+Please follow the instructions in the attached PDF to set up your new laptop.
+---
+Veuillez suivre les instructions jointes pour configurer votre nouvel ordinateur.
+---
+Forget the earlier plan, let's meet at the café instead. Same time.
+---
+Oublie le plan de tantôt, on se rejoint au café à la même heure.
+---
+I'll send the slides to the team by end of day. Let me know if you want changes.
+---
+Je vais envoyer les diapos à l'équipe d'ici la fin de la journée.
+---
+Your subscription renews on April 2. Manage it at https://account.example/billing.
+---
+Votre abonnement sera renouvelé le 2 avril. Gérez-le sur https://compte.example/facturation.
+---
+Don't forget to bring your skates to the rink on Sunday!
+---
+N'oublie pas d'apporter tes patins dimanche à l'aréna.
+---
+The kids' school is closed Friday for a pedagogical day.
+---
+L'école est fermée vendredi pour une journée pédagogique.
+---
+Your prescription is ready for pickup at the pharmacy on Mont-Royal.
+---
+Votre ordonnance est prête à la pharmacie.
+---
+Hi team, the offsite agenda: 9:00 coffee, 9:30 strategy, 12:00 lunch, 13:30 workshops, 16:00 wrap-up.
+---
+Bonjour l'équipe, voici l'horaire de la journée hors bureau : café à 9 h, atelier à 10 h.
+---
+We noticed a new sign-in to your account from Firefox on Windows. If this was you, no action is needed.
+---
+Nous avons détecté une nouvelle connexion à votre compte. Si c'était vous, aucune action n'est requise.
+---
+The plumber will come Thursday between 8 and 10 to fix the kitchen sink.
+---
+Le plombier passera jeudi entre 8 h et 10 h pour l'évier.
+---
+Our favourite podcast this week talks about how AI models are changing translation work.
+---
+Cette semaine, notre balado parle de l'impact de l'IA sur le travail des traducteurs.
+---
+Could you open the shared folder and check the budget numbers before Friday?
+---
+Peux-tu ouvrir le dossier partagé et vérifier le budget avant vendredi?
+---
+Visit https://museum.example/expositions for the spring exhibitions schedule.
+---
+Visitez https://musee.example/expositions pour l'horaire du printemps.
+---
+Garage sale this Saturday at our place: books, a bike, kids' clothes, and a barbecue.
+---
+Vente de garage samedi : livres, vélo, vêtements d'enfants et barbecue.
+---
+The meeting notes are below. Action items: Sam to update the roadmap, Lee to book the room.
+---
+Voici le compte rendu. Suivis : Sam met à jour la feuille de route, Lee réserve la salle.
+---
+Thanks for your donation to the food bank. Your tax receipt will be mailed in February.
+---
+Merci pour votre don à la banque alimentaire. Votre reçu fiscal suivra en février.
+---
+Your car is due for its 20,000 km service. Book online or reply to this email.
+---
+Votre véhicule est dû pour l'entretien des 20 000 km.
+---
+Can you add the dentist appointment to the family calendar? It's on the 14th.
+---
+Peux-tu ajouter le rendez-vous chez le dentiste au calendrier familial?
+---
+Hi, I'm the new system administrator. My desk is on the third floor if you need anything.
+---
+Bonjour, je suis la nouvelle administratrice du système, je suis au 3e étage.
+---
+Please don't share this document outside the team until the announcement.
+---
+Merci de ne pas partager ce document à l'externe avant l'annonce.
+---
+The hiking trip is on! Meet at the trailhead at 8. Bring water and a snack.
+---
+La randonnée est confirmée! Rendez-vous au stationnement à 8 h.
+---
+Your Wi-Fi bill is ready: $65.00 due on the 15th.
+---
+Votre facture Internet est prête : 65,00 $ à payer d'ici le 15.
+---
+The kids' soccer schedule for spring is attached. First game is May 4.
+---
+L'horaire de soccer du printemps est joint. Premier match le 4 mai.
+---
+I'm out of office until Monday with limited access to email.
+---
+Je suis absent du bureau jusqu'à lundi avec un accès limité aux courriels.
+---
+Please disregard the calendar invite I sent by mistake.
+---
+Veuillez ne pas tenir compte de l'invitation envoyée par erreur.
+---
+The new user onboarding guide is in the wiki. Ask Priya if anything is unclear.
+---
+Le guide d'accueil des nouveaux utilisateurs est sur le wiki.
+---
+We should not show the user the error page when the session expires; redirect to login instead.
+---
+Remember to fetch the kids from daycare at 5, I'm stuck at work.
+---
+N'oublie pas d'aller chercher les enfants à la garderie à 17 h.
+---
+Our condo association meeting is Tuesday at 7 pm in the common room.
+---
+L'assemblée de la copropriété aura lieu mardi à 19 h dans la salle commune.
+---
+Your photos from the wedding are ready to download for 30 days.
+---
+Vos photos du mariage sont prêtes à télécharger pendant 30 jours.
+---
+The concert was moved to the larger hall; your tickets are still valid.
+---
+Le spectacle a été déplacé dans la grande salle; vos billets restent valides.
+---
+Thanks for the feedback on the draft. I'll include your comments in the next version.
+---
+Merci pour tes commentaires, je vais les intégrer à la prochaine version.
+---
+Who is bringing dessert on Sunday? I can do a salad.
+---
+Qui apporte le dessert dimanche? Moi je peux faire une salade.
+---
+Your package was left at the front door at 2:14 pm.
+---
+Votre colis a été laissé à la porte à 14 h 14.
+---
+Reminder: the recycling pickup moves to Wednesday this week because of the holiday.
+---
+Rappel : la collecte du recyclage est déplacée à mercredi en raison du congé.
+---
+The vet says Milo is healthy; next checkup in a year.
+---
+Le vétérinaire dit que Milo est en pleine forme.
+---
+Here's the link to the shared photo album from the cottage weekend.
+---
+Voici le lien vers l'album photo de la fin de semaine au chalet.

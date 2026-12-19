@@ -74,6 +74,14 @@ decisions_case fail appended-other-text 'printf "\nAn afterthought.\n" >> decisi
 decisions_case fail empty-directory 'git rm -q decisions/*.md'
 decisions_case fail unknown-base 'true' 0000000000000000000000000000000000000000
 
+# ci-fuzz.sh in a tree with no fuzz target: a pass without REQUIRE_TARGETS, a
+# failure with it. No go command runs, since no target is found.
+nofuzz=$(mktemp -d)
+(cd "$nofuzz" && git init -q && printf 'package x\n' > x_test.go && git add x_test.go)
+expect pass fuzz/no-targets-allowed env -C "$nofuzz" "$here/ci-fuzz.sh"
+expect fail fuzz/no-targets-required env -C "$nofuzz" REQUIRE_TARGETS=1 "$here/ci-fuzz.sh"
+rm -rf "$nofuzz"
+
 rm -f /tmp/check-out.$$
 [ $runs -gt 0 ] || { echo "no check fixtures found"; exit 1; }
 [ $bad -eq 0 ] && echo "$runs check cases behave as expected"
