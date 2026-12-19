@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	issuer   = "https://idp.example/application/o/mail/"
+	issuer   = "https://idp.example/mail/"
 	clientID = "mail-client"
 	baseURL  = "https://mail.example"
 )

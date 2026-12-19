@@ -18,8 +18,8 @@ func validEnv(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	return map[string]string{
-		"OIDC_ISSUER":      "https://idp.example/application/o/mail/",
-		"OIDC_JWKS_URI":    "https://idp.example/application/o/mail/jwks/",
+		"OIDC_ISSUER":      "https://idp.example/mail/",
+		"OIDC_JWKS_URI":    "https://idp.example/mail/jwks/",
 		"MCP_CLIENT_ID":    "mail-client",
 		"MCP_BASE_URL":     "https://mail.example",
 		"ALLOWED_SUBJECTS": "owner",
