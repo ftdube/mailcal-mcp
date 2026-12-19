@@ -25,6 +25,8 @@ func validEnv(t *testing.T) map[string]string {
 		"ALLOWED_SUBJECTS": "owner",
 		"POLICY_PATH":      policy,
 		"STATE_PATH":       dir,
+		"MS_CLIENT_ID":     "mid",
+		"MS_REFRESH_TOKEN": "mr",
 	}
 }
 
@@ -51,8 +53,28 @@ func TestValidEnvironment(t *testing.T) {
 	if c.ListenAddr != ":8000" || c.MetricsAddr != ":9090" || c.Location.String() != "UTC" || c.Policy == nil {
 		t.Errorf("defaults: %+v", c)
 	}
-	if c.Microsoft != nil || c.Google != nil || len(c.Providers()) != 0 {
+	if c.Microsoft == nil || c.Google != nil || !slices.Equal(c.Providers(), []string{"outlook"}) {
 		t.Errorf("providers: %v", c.Providers())
+	}
+}
+
+// BRD: FR-TOK-7
+func TestProvidersWithoutCredentialsAreDisabled(t *testing.T) {
+	env := validEnv(t)
+	delete(env, "MS_CLIENT_ID")
+	delete(env, "MS_REFRESH_TOKEN")
+	if _, err := load(env); err == nil || !strings.Contains(err.Error(), "no provider configured") {
+		t.Errorf("started with no provider: %v", err)
+	}
+
+	env = validEnv(t)
+	var buf bytes.Buffer
+	c, err := Load(func(k string) string { return env[k] }, slog.New(slog.NewTextHandler(&buf, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c.Disabled(), []string{"gmail", "google-calendar"}) || !strings.Contains(buf.String(), "providers_disabled=gmail,google-calendar") {
+		t.Errorf("disabled %v, log %s", c.Disabled(), buf.String())
 	}
 }
 
@@ -126,7 +148,7 @@ func TestProviderSets(t *testing.T) {
 	mustFail(t, env, "GOOGLE_REFRESH_TOKEN")
 
 	env = validEnv(t)
-	env["MS_REFRESH_TOKEN"] = "r"
+	delete(env, "MS_CLIENT_ID")
 	mustFail(t, env, "MS_CLIENT_ID")
 
 	env = validEnv(t)

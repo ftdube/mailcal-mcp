@@ -112,9 +112,8 @@ jobs:
           go-version: ${{ needs.changes.outputs.go }}
       - run: scripts/ci-go-matches-dockerfile.sh
       - run: go test -race -coverprofile=cover.out ./...
-      # NFR-CI-5 also names internal/tokenstore; it joins this list when its
-      # package lands.
-      - run: scripts/ci-coverage.sh cover.out internal/redact internal/sanitize internal/policy internal/auth
+      # BRD: NFR-CI-5
+      - run: scripts/ci-coverage.sh cover.out internal/redact internal/sanitize internal/policy internal/auth internal/tokenstore
         env:
           MIN: 90
 

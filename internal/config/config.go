@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/ftdube/mailcal-mcp/internal/policy"
+	"github.com/ftdube/mailcal-mcp/internal/tokenstore"
 )
 
 // Config is the validated environment.
@@ -119,7 +118,7 @@ func Load(getenv func(string) string, log *slog.Logger) (*Config, error) {
 	}
 
 	c.StatePath = withDefault(get("STATE_PATH"), "/state")
-	if err := writableDir(c.StatePath); err != nil {
+	if err := tokenstore.CheckDir(c.StatePath); err != nil {
 		fail("STATE_PATH", "%v", err)
 	}
 
@@ -151,6 +150,9 @@ func Load(getenv func(string) string, log *slog.Logger) (*Config, error) {
 	if set, ok := group(get, fail, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"); ok {
 		c.Google = &Google{ClientID: set[0], ClientSecret: set[1], RefreshToken: set[2]}
 	}
+	if get("MS_CLIENT_ID")+get("MS_REFRESH_TOKEN")+get("GOOGLE_CLIENT_ID")+get("GOOGLE_CLIENT_SECRET")+get("GOOGLE_REFRESH_TOKEN") == "" {
+		fail("MS_CLIENT_ID, GOOGLE_CLIENT_ID", "no provider configured: set the MS_* pair, the GOOGLE_* set, or both")
+	}
 
 	if err := errors.Join(errs...); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
@@ -169,6 +171,18 @@ func Subjects(v string) []string {
 		if s = strings.TrimSpace(s); s != "" {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// Disabled names the providers left off for want of credentials.
+func (c *Config) Disabled() []string {
+	var out []string
+	if c.Microsoft == nil {
+		out = append(out, "outlook")
+	}
+	if c.Google == nil {
+		out = append(out, "gmail", "google-calendar")
 	}
 	return out
 }
@@ -197,6 +211,7 @@ func logStartup(log *slog.Logger, getenv func(string) string, c *Config) {
 	log.Info("configuration loaded",
 		"variables", strings.Join(set, ","),
 		"providers", strings.Join(c.Providers(), ","),
+		"providers_disabled", strings.Join(c.Disabled(), ","),
 		"allowed_subjects", len(c.AllowedSubjects),
 		"listen_addr", c.ListenAddr,
 		"metrics_addr", c.MetricsAddr,
@@ -297,21 +312,4 @@ func port(addr string) (int, error) {
 		return 0, errors.New("port must be 1–65535")
 	}
 	return n, nil
-}
-
-func writableDir(dir string) error {
-	info, err := os.Stat(dir)
-	if err != nil {
-		return errors.New("not an existing directory")
-	}
-	if !info.IsDir() {
-		return errors.New("not a directory")
-	}
-	f, err := os.CreateTemp(dir, ".write-check-*")
-	if err != nil {
-		return errors.New("not writable")
-	}
-	name := f.Name()
-	_ = f.Close()
-	return os.Remove(filepath.Clean(name))
 }

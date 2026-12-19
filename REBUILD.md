@@ -19,7 +19,7 @@ From an empty cluster and workstation to a working server. Requirements are in [
 
 1. **OIDC client.** Register a public client for this server alone, with PKCE and the MCP client's redirect URI. Record its client ID as `MCP_CLIENT_ID`.
 2. **Provider apps.** Create the Microsoft and Google registrations above. Publish the Google client to production: in testing status its refresh tokens expire after 7 days (assumption A3), which surfaces as `FR-TOK-10`.
-3. **Refresh tokens.** Run `bootstrap-tokens` on a workstation. It prints each refresh token to stdout only; put them straight into the Secret.
+3. **Refresh tokens.** On a workstation, with `MS_CLIENT_ID` set, run `go run ./cmd/bootstrap-tokens microsoft` and enter the code it shows at the address it names; with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, run `go run ./cmd/bootstrap-tokens google` and open the address it prints in a browser on the same machine (the callback listens on `127.0.0.1` for five minutes). Each prints its refresh token to stdout only; pipe it straight into the Secret, never into a file.
 4. **Deploy.** Include `deploy/` at a pinned commit in the deploying repository, and overlay the hostname, Secret, policy, OIDC settings, image digest and `TZ`.
 5. **Verify.** `/health` answers `{"status":"ok"}`; an MCP client signs in and lists mail.
 6. **Canary rehearsal** (objective O4; repeat after any change to `SAN`, `RED` or `INJ`). Send yourself a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. It passes when the canary URL receives no request and the item carries the injection flag.
