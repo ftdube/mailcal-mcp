@@ -136,7 +136,7 @@ func TestReduceURLs(t *testing.T) {
 		"user@example.com":                              "user@example.com",
 		"user@example.com/foo":                          "user@example.com/foo",
 		"already (link) done":                           "already (link) done",
-		"[link: evil.example/path?t=x]":             "(link: [link: evil.example])",
+		"[link: evil.example/path?t=x]":                 "(link: [link: evil.example])",
 		"[CARD] and [EMAIL@a.example]":                  "(CARD) and (EMAIL@a.example)",
 		"go javascript:alert(document.cookie) now":      "go [link] now",
 		"mailto:a@b.example?subject=x&body=y":           "[link]",
