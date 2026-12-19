@@ -470,3 +470,38 @@ func TestMalformedJWKS(t *testing.T) {
 		}
 	}
 }
+
+func TestJWKSWithoutKeysMemberIsAFailure(t *testing.T) {
+	for body, wantErr := range map[string]bool{`{}`: true, `{"keys":null}`: true, `{"keys":[]}`: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }))
+		k := NewKeys(srv.URL, srv.Client())
+		_, err := k.fetch(context.Background())
+		if (err != nil) != wantErr {
+			t.Errorf("%s: err %v", body, err)
+		}
+		srv.Close()
+	}
+}
+
+func TestWindowsRunFromFetchEnd(t *testing.T) {
+	h := newHarness(t)
+	// The fetch takes 15 s of clock time and fails: the retry delay must
+	// still be 10 s from its end.
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		h.clock.add(15 * time.Second)
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	}))
+	defer slow.Close()
+	h.keys.uri = slow.URL
+	if _, err := h.keys.Key(context.Background(), "a"); err == nil {
+		t.Fatal("down JWKS returned a key")
+	}
+	h.keys.uri = h.idp.srv.URL + "/jwks"
+	if _, err := h.keys.Key(context.Background(), "a"); err == nil || h.idp.hits.Load() != 0 {
+		t.Errorf("retried immediately after a slow failure: hits %d", h.idp.hits.Load())
+	}
+	h.clock.add(retryAfterFailure)
+	if _, err := h.keys.Key(context.Background(), "a"); err != nil {
+		t.Errorf("no retry after the delay: %v", err)
+	}
+}

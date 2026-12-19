@@ -69,11 +69,13 @@ func (k *Keys) Key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 		return nil, errUnknownKey
 	}
 	keys, err := k.fetch(ctx)
+	// Both windows run from when the fetch ended, not when it began, so a
+	// slow request cannot shorten them.
 	if err != nil {
-		k.lastFailure = now
+		k.lastFailure = k.now()
 		return nil, err
 	}
-	k.lastSuccess = now
+	k.lastSuccess = k.now()
 	k.mu.Lock()
 	k.keys = keys
 	k.mu.Unlock()
@@ -112,14 +114,16 @@ func (k *Keys) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("jwks: status %d", resp.StatusCode)
 	}
+	// A pointer tells a missing "keys" member, which is not a key set and
+	// must not start the success window, from an explicitly empty one.
 	var set struct {
-		Keys []jwk `json:"keys"`
+		Keys *[]jwk `json:"keys"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxJWKSBytes)).Decode(&set); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxJWKSBytes)).Decode(&set); err != nil || set.Keys == nil {
 		return nil, errors.New("jwks: not a JSON key set")
 	}
 	out := map[string]*rsa.PublicKey{}
-	for _, j := range set.Keys {
+	for _, j := range *set.Keys {
 		if key := parseRSA(j); key != nil {
 			out[j.Kid] = key
 		}
