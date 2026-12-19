@@ -320,6 +320,9 @@ func TestCorruptStateFallsBackToSeed(t *testing.T) {
 		"wrong version": `{"version":9,"tokens":{}}`,
 		"no tokens":     `{"version":1}`,
 		"null tokens":   `{"version":1,"tokens":null}`,
+		"no seed hash":  `{"version":1,"tokens":{"outlook":{"refresh_token":"r"}}}`,
+		"short hash":    `{"version":1,"tokens":{"outlook":{"seed_sha256":"ab","refresh_token":"r"}}}`,
+		"no token":      `{"version":1,"tokens":{"outlook":{"seed_sha256":"` + hash("seed") + `"}}}`,
 	} {
 		h := newHarness(t)
 		if err := os.WriteFile(filepath.Join(h.dir, FileName), []byte(content), 0o600); err != nil {
@@ -399,6 +402,31 @@ func TestInvalidGrantStopsRefreshesUntilReseed(t *testing.T) {
 	}
 	if strings.Contains(h.log.String(), "CANARY") {
 		t.Errorf("log holds the error body: %s", h.log)
+	}
+
+	// A quarantine that could not be written is retried before the next
+	// call is answered, and survives a restart once written.
+	h2 := newHarness(t)
+	h2.idp.set("invalid_grant")
+	s2 := h2.store(h2.grant("google", "seed"))
+	if err := os.Chmod(h2.dir, 0o500); err != nil { // #nosec G302 -- a directory made read-only on purpose
+		t.Fatal(err)
+	}
+	if _, err := s2.For("google").Token(ctx); !errors.As(err, &expired) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(h2.dir, FileName)); err == nil {
+		t.Fatal("written into a read-only directory")
+	}
+	if err := os.Chmod(h2.dir, 0o700); err != nil { // #nosec G302 -- restoring a test directory
+		t.Fatal(err)
+	}
+	if _, err := s2.For("google").Token(ctx); !errors.As(err, &expired) || !h2.file(t).Tokens["google"].InvalidGrant || h2.idp.hits.Load() != 1 {
+		t.Errorf("quarantine not persisted on retry: %v, %d hits", err, h2.idp.hits.Load())
+	}
+	h2.idp.set("")
+	if _, err := h2.store(h2.grant("google", "seed")).For("google").Token(ctx); !errors.As(err, &expired) || h2.idp.hits.Load() != 1 {
+		t.Errorf("restart forgot the quarantine: %v", err)
 	}
 
 	// A restart with the same seed stays stopped; a new seed restores it.

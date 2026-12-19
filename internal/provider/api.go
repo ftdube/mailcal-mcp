@@ -71,20 +71,23 @@ func (a *API) GetJSON(ctx context.Context, rawURL string, header http.Header, ou
 	if err != nil {
 		return err
 	}
+	// The status decides, even when the body was over the cap, so an
+	// oversized 401 still refreshes and an oversized 503 still reads as
+	// unavailable.
 	status, body, err := a.get(ctx, rawURL, header, tok)
-	if err == nil && status == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized {
 		if tok, err = a.Tokens.Refresh(ctx, tok); err != nil {
 			return err
 		}
 		status, body, err = a.get(ctx, rawURL, header, tok)
 	}
+	if status != 0 && (status < 200 || status > 299) {
+		a.count()
+		return &StatusError{Provider: a.Name, Status: status}
+	}
 	if err != nil {
 		a.count()
 		return err
-	}
-	if status < 200 || status > 299 {
-		a.count()
-		return &StatusError{Provider: a.Name, Status: status}
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		a.count()
@@ -114,7 +117,7 @@ func (a *API) get(ctx context.Context, rawURL string, header http.Header, tok st
 	defer func() { _ = resp.Body.Close() }()
 	body, err := ReadBody(resp.Body)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s: %w", a.Name, err)
+		return resp.StatusCode, nil, fmt.Errorf("%s: %w", a.Name, err)
 	}
 	return resp.StatusCode, body, nil
 }

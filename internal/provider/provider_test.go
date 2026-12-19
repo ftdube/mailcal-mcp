@@ -239,6 +239,32 @@ func TestBodyCap(t *testing.T) {
 	}
 }
 
+func TestStatusDecidesOverOversizedBody(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		switch {
+		case r.URL.Path == "/503":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case n == 1:
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			_, _ = io.WriteString(w, "{}")
+			return
+		}
+		_, _ = io.WriteString(w, strings.Repeat("x", 6<<20))
+	}))
+	defer srv.Close()
+	a, tok, _ := api(srv)
+	var out any
+	if err := a.GetJSON(context.Background(), srv.URL+"/401", nil, &out); err != nil || tok.refreshes != 1 {
+		t.Errorf("oversized 401: %v, %d refreshes", err, tok.refreshes)
+	}
+	if err := a.GetJSON(context.Background(), srv.URL+"/503", nil, &out); err == nil || err.Error() != "outlook unavailable (503)" {
+		t.Errorf("oversized 503: %v", err)
+	}
+}
+
 // BRD: FR-PROV-5
 func TestContextAbortsRequest(t *testing.T) {
 	stop := make(chan struct{})

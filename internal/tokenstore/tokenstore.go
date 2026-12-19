@@ -102,7 +102,7 @@ func New(dir string, grants []Grant, client *http.Client, rec Recorder, log *slo
 	saved := s.load()
 	for _, g := range grants {
 		e := &entry{grant: g, seedHash: hash(g.Seed), refresh: g.Seed}
-		if fe, ok := saved[g.Name]; ok && fe.SeedSHA256 == e.seedHash && fe.RefreshToken != "" {
+		if fe, ok := saved[g.Name]; ok && fe.SeedSHA256 == e.seedHash {
 			e.refresh, e.invalid = fe.RefreshToken, fe.InvalidGrant
 		}
 		s.entries[g.Name] = e
@@ -121,11 +121,22 @@ func (s *Store) load() map[string]fileEntry {
 		return nil
 	}
 	var f stateFile
-	if err := json.Unmarshal(b, &f); err != nil || f.Version != fileVersion || f.Tokens == nil {
+	if err := json.Unmarshal(b, &f); err != nil || f.Version != fileVersion || f.Tokens == nil || !wellFormed(f.Tokens) {
 		s.log.Error("token state corrupt; using the seeds", "file", FileName)
 		return nil
 	}
 	return f.Tokens
+}
+
+// wellFormed reports whether every entry holds what persist always writes:
+// a SHA-256 seed hash and a refresh token.
+func wellFormed(tokens map[string]fileEntry) bool {
+	for _, fe := range tokens {
+		if _, err := hex.DecodeString(fe.SeedSHA256); err != nil || len(fe.SeedSHA256) != 2*sha256.Size || fe.RefreshToken == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func hash(seed string) string {
@@ -167,6 +178,13 @@ func (s *Store) token(ctx context.Context, name, stale string, force bool) (stri
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.invalid {
+		// A quarantine not yet on disk is written before anything else, so
+		// a restart cannot forget it; until then calls still fail closed.
+		if e.dirty {
+			if err := s.persist(name, e); err == nil {
+				e.dirty = false
+			}
+		}
 		return "", &ExpiredError{Provider: name}
 	}
 	fresh := e.access != "" && s.now().Before(e.expires.Add(-expirySkew))
@@ -223,6 +241,7 @@ func (s *Store) redeem(ctx context.Context, e *entry) (string, error) {
 			s.count(name, "invalid_grant")
 			s.log.Error("refresh token refused; reseed it", "provider", name)
 			if err := s.persist(name, e); err != nil {
+				e.dirty = true
 				s.log.Error("persisting token state failed", "provider", name)
 			}
 			return "", &ExpiredError{Provider: name}
