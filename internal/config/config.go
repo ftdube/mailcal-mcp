@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ftdube/mailcal-mcp/internal/policy"
 )
@@ -75,6 +76,14 @@ func Load(getenv func(string) string, log *slog.Logger) (*Config, error) {
 		OIDCJWKSURI: required("OIDC_JWKS_URI"),
 		MCPClientID: required("MCP_CLIENT_ID"),
 		MCPBaseURL:  required("MCP_BASE_URL"),
+	}
+	// Identifiers are used as written, so they are validated untrimmed: a
+	// stray space is an error, not something to correct silently.
+	if c.OIDCIssuer != "" {
+		c.OIDCIssuer = getenv("OIDC_ISSUER")
+	}
+	if c.MCPBaseURL != "" {
+		c.MCPBaseURL = getenv("MCP_BASE_URL")
 	}
 
 	if c.OIDCIssuer != "" {
@@ -255,7 +264,7 @@ func identifierURL(v string) error {
 		return errors.New("must not have a query")
 	case u.Fragment != "" || strings.Contains(v, "#"):
 		return errors.New("must not have a fragment")
-	case strings.ContainsFunc(v, func(r rune) bool { return r == '"' || r == '\\' || r <= ' ' || r == 0x7f }):
+	case strings.ContainsFunc(v, func(r rune) bool { return r == '"' || r == '\\' || r == ' ' || unicode.IsControl(r) }):
 		return errors.New("must not hold quotes, backslashes, spaces or control characters")
 	}
 	return nil
