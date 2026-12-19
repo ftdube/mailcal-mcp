@@ -167,7 +167,7 @@ func microsoft(ctx context.Context, ep endpoints, clientID string, stderr io.Wri
 			return "", err
 		}
 		var tr tokenResponse
-		_, err := post(ctx, ep.client, ep.msTokenURL, url.Values{
+		status, err := post(ctx, ep.client, ep.msTokenURL, url.Values{
 			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
 			"client_id":   {clientID},
 			"device_code": {dc.DeviceCode},
@@ -175,17 +175,19 @@ func microsoft(ctx context.Context, ep endpoints, clientID string, stderr io.Wri
 		if err != nil {
 			return "", fmt.Errorf("token: %w", err)
 		}
-		switch tr.Error {
-		case "":
+		// Only a 200 without an error code is a token; only a 400 may say
+		// to keep polling.
+		switch {
+		case status == http.StatusOK && tr.Error == "":
 			if tr.RefreshToken == "" {
 				return "", errors.New("no refresh token returned; is offline_access granted?")
 			}
 			return tr.RefreshToken, nil
-		case "authorization_pending":
-		case "slow_down":
+		case status == http.StatusBadRequest && tr.Error == "authorization_pending":
+		case status == http.StatusBadRequest && tr.Error == "slow_down":
 			interval += 5 * time.Second
 		default:
-			return "", fmt.Errorf("token refused (%s)", tr.Error)
+			return "", fmt.Errorf("token refused (%d %s)", status, tr.Error)
 		}
 	}
 	return "", errors.New("the device code expired")

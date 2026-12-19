@@ -131,6 +131,21 @@ func TestMicrosoftFailures(t *testing.T) {
 			_, _ = io.WriteString(w, `{"access_token":"a"}`)
 		},
 		"malformed": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `<html>`) },
+		"token on an error status": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/devicecode" {
+				_, _ = io.WriteString(w, `{"device_code":"DC","expires_in":60,"interval":1}`)
+				return
+			}
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"refresh_token":"CANARY-TOKEN"}`)
+		},
+		"pending on a 200": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/devicecode" {
+				_, _ = io.WriteString(w, `{"device_code":"DC","expires_in":60,"interval":1}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"error":"authorization_pending"}`)
+		},
 	} {
 		srv := httptest.NewServer(handler)
 		ep := endpoints{client: srv.Client(), deviceCodeURL: srv.URL + "/devicecode", msTokenURL: srv.URL + "/token", sleep: func(context.Context, time.Duration) error { return nil }}
