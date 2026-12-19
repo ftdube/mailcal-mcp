@@ -357,7 +357,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 |---|---|---|---|
 | FR-CFG-1 | Startup SHALL fail, naming the variable, when a required variable of §11.3 is missing or any variable of §11.3 is invalid. | Each required variable removed in turn; `TZ=America/Montreall` and `METRICS_ADDR` on `LISTEN_ADDR`'s port each fail. | `internal/config` table test |
 | FR-CFG-2 | A provider's variables SHALL be all present or all absent; a partial set SHALL stop startup. | `GOOGLE_CLIENT_ID` without `GOOGLE_CLIENT_SECRET` fails. | `internal/config` test |
-| FR-CFG-3 | `MCP_BASE_URL`, `OIDC_ISSUER` and `OIDC_JWKS_URI` SHALL be absolute URLs; `MCP_BASE_URL` SHALL use `https` and carry no trailing slash; `OIDC_JWKS_URI` SHALL use `https`, except `http` to a cluster-local host ending in `.svc` or `.svc.cluster.local`. | Invalid forms fail; `http://idp.example/jwks` fails and `http://idp.auth.svc:9000/jwks` passes. | `internal/config` table test |
+| FR-CFG-3 | `MCP_BASE_URL`, `OIDC_ISSUER` and `OIDC_JWKS_URI` SHALL be absolute URLs; `MCP_BASE_URL` and `OIDC_ISSUER` SHALL use `https` and hold no credentials, query, fragment, quote, backslash, space or control character, and `MCP_BASE_URL` no trailing slash; `OIDC_JWKS_URI` SHALL use `https`, except `http` to a cluster-local host ending in `.svc` or `.svc.cluster.local`. | Invalid forms fail; `http://idp.example/jwks` fails and `http://idp.auth.svc:9000/jwks` passes; `https://user@mail.example`, `https://mail.example?x` and an `http` issuer fail. | `internal/config` table test |
 | FR-CFG-4 | `ALLOWED_SUBJECTS` SHALL be split on commas and trimmed, with empty entries dropped. | `" a, ,b "` yields `a` and `b`. | `internal/config` test |
 | NFR-CFG-1 | The startup log SHALL name the configured variables and the enabled providers, never a secret's value. | Log asserted with canary secrets. | `internal/config` test |
 
@@ -472,10 +472,10 @@ Every result is text: the framing line, then the items. A breaking change to a t
 
 | Variable | Required | Default | Validation |
 |---|---|---|---|
-| `OIDC_ISSUER` | Yes | | Absolute URL, compared exactly |
+| `OIDC_ISSUER` | Yes | | `https` URL (`FR-CFG-3`), compared exactly |
 | `OIDC_JWKS_URI` | Yes | | Absolute `https` URL, or `http` to a `.svc` host (`FR-CFG-3`); its host joins the allowlist |
 | `MCP_CLIENT_ID` | Yes | | Non-empty |
-| `MCP_BASE_URL` | Yes | | `https` URL, no trailing slash |
+| `MCP_BASE_URL` | Yes | | `https` URL, no trailing slash (`FR-CFG-3`) |
 | `ALLOWED_SUBJECTS` | Yes | | At least one subject |
 | `POLICY_PATH` | Yes | | Readable file holding a valid policy |
 | `STATE_PATH` | No | `/state` | Writable directory |
