@@ -281,8 +281,10 @@ func TestField(t *testing.T) {
 
 func TestHTMLTextReviewCases(t *testing.T) {
 	cases := map[string]string{
-		`<div hidden/>SECRET</div>ok`:                      "ok",
-		`<p style="display:none ! important">SECRET</p>ok`: "ok",
+		`<div hidden/>SECRET</div>ok`:                          "ok",
+		`<p style="display:none ! important">SECRET</p>ok`:     "ok",
+		`<p style="display:/**/none">SECRET</p>ok`:             "ok",
+		`<p style="visibility:/* a */hidden/* b">SECRET</p>ok`: "ok",
 		`<svg/>shown`: "shown",
 		strings.Repeat("<div>", 300) + `<span style="display:none">` + strings.Repeat("</bogus>", 50) + "SECRET" + strings.Repeat("</div>", 300) + "after": "after",
 	}

@@ -166,12 +166,16 @@ func HTMLText(doc string) (visible, all string) {
 }
 
 var (
-	cssNumber = regexp.MustCompile(`^(-?(?:\d+\.?\d*|\.\d+))([a-z%]*)$`)
+	// A comment, or an unterminated one running to the end.
+	cssComment = regexp.MustCompile(`(?s)/\*.*?(?:\*/|$)`)
+	cssNumber  = regexp.MustCompile(`^(-?(?:\d+\.?\d*|\.\d+))([a-z%]*)$`)
 )
 
 // hiddenStyle reports whether an inline style hides its element: removed,
 // invisible, transparent, sized to nothing or moved far off screen.
 func hiddenStyle(style string) bool {
+	// Browsers ignore comments anywhere in a declaration: display:/**/none.
+	style = cssComment.ReplaceAllString(style, " ")
 	for _, decl := range strings.Split(style, ";") {
 		prop, val, ok := strings.Cut(decl, ":")
 		if !ok {
