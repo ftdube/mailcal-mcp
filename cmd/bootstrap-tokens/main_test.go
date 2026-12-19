@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"io"
@@ -286,6 +287,20 @@ func TestGoogleFailures(t *testing.T) {
 		if code := run(context.Background(), []string{"google"}, env(map[string]string{"GOOGLE_CLIENT_ID": "c", "GOOGLE_CLIENT_SECRET": "s"}), &stdout, &stderr, ep); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.want) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr.String())
 		}
+	}
+}
+
+func TestGoogleStopsWithoutRandomness(t *testing.T) {
+	f := newIDP(t)
+	var sleeps []time.Duration
+	ep := f.endpoints(&sleeps)
+	ep.opened = func(string) { t.Error("the flow started") }
+	randRead = func([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+	defer func() { randRead = rand.Read }()
+	var stdout, stderr bytes.Buffer
+	if code := run(context.Background(), []string{"google"}, env(map[string]string{"GOOGLE_CLIENT_ID": "c", "GOOGLE_CLIENT_SECRET": "s"}), &stdout, &stderr, ep); code != 1 ||
+		!strings.Contains(stderr.String(), "no secure randomness") || strings.Contains(stderr.String(), "accounts.google") {
+		t.Errorf("exit %d: %s", code, stderr.String())
 	}
 }
 

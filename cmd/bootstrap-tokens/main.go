@@ -191,25 +191,38 @@ func microsoft(ctx context.Context, ep endpoints, clientID string, stderr io.Wri
 	return "", errors.New("the device code expired")
 }
 
-func random(n int) string {
+// randRead is crypto/rand.Read, replaceable in tests.
+var randRead = rand.Read
+
+func random(n int) (string, error) {
 	b := make([]byte, n)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+	if _, err := randRead(b); err != nil {
+		return "", errors.New("no secure randomness available")
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // google runs the installed-app loopback flow with PKCE and a checked
 // state. The listener takes one callback, then closes, or closes after
 // callbackTimeout.
 func google(ctx context.Context, ep endpoints, clientID, clientSecret string, stderr io.Writer) (string, error) {
+	// The PKCE verifier and the state are drawn before anything listens:
+	// without secure randomness the flow does not start.
+	verifier, err := random(32)
+	if err != nil {
+		return "", err
+	}
+	state, err := random(16)
+	if err != nil {
+		return "", err
+	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ep.listen)
 	if err != nil {
 		return "", errors.New("loopback listener failed")
 	}
 	redirect := "http://" + ln.Addr().String()
-	verifier := random(32)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	state := random(16)
 
 	auth := ep.googleAuthURL + "?" + url.Values{
 		"client_id":             {clientID},

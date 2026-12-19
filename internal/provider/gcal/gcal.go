@@ -61,6 +61,9 @@ func (w when) time(loc *time.Location) time.Time {
 // [from, to), ordered by start, at most limit of them; all-day dates are
 // read in loc.
 func (c *Client) Events(ctx context.Context, calendarID string, from, to time.Time, limit int, loc *time.Location) ([]provider.Event, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
 	v := url.Values{
 		"singleEvents": {"true"},
 		"orderBy":      {"startTime"},

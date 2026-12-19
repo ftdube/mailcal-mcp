@@ -245,11 +245,35 @@ func TestBodyDecoding(t *testing.T) {
 	}
 	f, c := newFake(t)
 	f.msgs["x"] = message(map[string]any{"headers": []map[string]string{{"name": "From", "value": "=?bogus?Q?x?= <"}}})
-	if m, err := c.Get(context.Background(), "x"); err != nil || m.FromName != "=?bogus?Q?x?= <" || m.FromAddress != "" {
+	if m, err := c.Get(context.Background(), "x"); err != nil || m.FromName != "" || m.FromAddress != "" {
 		t.Errorf("undecodable From: %+v %v", m, err)
 	}
 	if _, err := c.Get(context.Background(), "nope"); err == nil {
 		t.Error("missing message read")
+	}
+}
+
+func TestMalformedFromKeepsNoAddress(t *testing.T) {
+	f, c := newFake(t)
+	f.msgs["x"] = message(map[string]any{"headers": []map[string]string{{"name": "From", "value": "Name <person@example.com"}}})
+	m, err := c.Get(context.Background(), "x")
+	if err != nil || m.FromName != "" || m.FromAddress != "" {
+		t.Errorf("%+v %v", m, err)
+	}
+}
+
+func TestDeepAttachmentsCounted(t *testing.T) {
+	p := map[string]any{"mimeType": "application/pdf", "filename": "deep.pdf"}
+	for range 8 {
+		p = map[string]any{"mimeType": "multipart/mixed", "parts": []any{p}}
+	}
+	f, c := newFake(t)
+	f.msgs["x"] = message(p)
+	if m, err := c.Get(context.Background(), "x"); err != nil || m.Attachments != 1 {
+		t.Errorf("%+v %v", m, err)
+	}
+	if strings.Count(listFields, "parts(") != partDepth || strings.Contains(listFields, "body") || strings.Contains(listFields, "data") {
+		t.Errorf("fields %s", listFields)
 	}
 }
 

@@ -59,6 +59,11 @@ func TestEventsRequestAndParsing(t *testing.T) {
 		t.Errorf("all-day event %+v", h)
 	}
 
+	got = nil
+	if evs, err := c.Events(context.Background(), "c", from, from, 0, loc); err != nil || evs != nil || got != nil {
+		t.Errorf("limit 0: %v %v, requested %v", evs, err, got != nil)
+	}
+
 	c.base = srv.URL + "/x?fail=1&"
 	if _, err := c.Events(context.Background(), "c", from, from, 5, loc); err == nil || err.Error() != "google-calendar unavailable (500)" {
 		t.Errorf("failure: %v", err)

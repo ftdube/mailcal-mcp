@@ -121,7 +121,7 @@ func (s *Store) load() map[string]fileEntry {
 		return nil
 	}
 	var f stateFile
-	if err := json.Unmarshal(b, &f); err != nil || f.Version != fileVersion {
+	if err := json.Unmarshal(b, &f); err != nil || f.Version != fileVersion || f.Tokens == nil {
 		s.log.Error("token state corrupt; using the seeds", "file", FileName)
 		return nil
 	}

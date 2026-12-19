@@ -315,9 +315,11 @@ func TestRefreshAfterUnauthorized(t *testing.T) {
 
 // BRD: FR-TOK-8
 func TestCorruptStateFallsBackToSeed(t *testing.T) {
-	for name, content := range map[string]string{
+	for name, content := range map[string]string{ // #nosec G101 -- corrupt state fixtures, no credential
 		"truncated":     `{"version":1,"tokens":{"outlook":{"seed_sha`,
 		"wrong version": `{"version":9,"tokens":{}}`,
+		"no tokens":     `{"version":1}`,
+		"null tokens":   `{"version":1,"tokens":null}`,
 	} {
 		h := newHarness(t)
 		if err := os.WriteFile(filepath.Join(h.dir, FileName), []byte(content), 0o600); err != nil {

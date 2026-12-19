@@ -45,8 +45,19 @@ func Grant(clientID, clientSecret, seed string) tokenstore.Grant {
 // MaxConcurrent bounds the per-message fetches of one listing.
 const MaxConcurrent = 5
 
+// partDepth is how many nested part levels a listing asks for. A partial
+// response has no recursive form, so attachments deeper than this are not
+// counted; real messages rarely nest past four.
+const partDepth = 12
+
 // listFields asks for headers and the part tree without any body data.
-const listFields = "id,labelIds,snippet,internalDate,payload(mimeType,filename,headers,parts(mimeType,filename,parts(mimeType,filename,parts(mimeType,filename,parts(mimeType,filename)))))"
+var listFields = func() string {
+	parts := "mimeType,filename"
+	for range partDepth {
+		parts = "mimeType,filename,parts(" + parts + ")"
+	}
+	return "id,labelIds,snippet,internalDate,payload(headers," + parts + ")"
+}()
 
 // Client lists and reads the inbox.
 type Client struct {
@@ -134,9 +145,9 @@ func (m *gmailMessage) message() provider.Message {
 	parser := mail.AddressParser{WordDecoder: words}
 	if a, err := parser.Parse(from); err == nil {
 		out.FromName, out.FromAddress = a.Name, a.Address
-	} else {
-		out.FromName = decodeHeader(from)
 	}
+	// An unparsable From keeps neither part: its raw text may hold the
+	// full address.
 	return out
 }
 
