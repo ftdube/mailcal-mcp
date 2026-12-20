@@ -240,10 +240,12 @@ func (s *Store) redeem(ctx context.Context, e *entry) (string, error) {
 	if err != nil {
 		return "", s.failed(name, fmt.Errorf("%s token refresh: %w", name, err))
 	}
+	// A reply that does not decode is a failure whatever its status:
+	// Unmarshal can fill fields before it finds the error.
 	var tr tokenResponse
-	_ = json.Unmarshal(body, &tr)
+	decodeErr := json.Unmarshal(body, &tr)
 	if resp.StatusCode != http.StatusOK {
-		if tr.Error == "invalid_grant" {
+		if decodeErr == nil && tr.Error == "invalid_grant" {
 			e.invalid = true
 			s.count(name, "invalid_grant")
 			s.log.Error("refresh token refused; reseed it", "provider", name)
@@ -254,6 +256,9 @@ func (s *Store) redeem(ctx context.Context, e *entry) (string, error) {
 			return "", &ExpiredError{Provider: name}
 		}
 		return "", s.failed(name, fmt.Errorf("%s token refresh failed (%d)", name, resp.StatusCode))
+	}
+	if decodeErr != nil {
+		return "", s.failed(name, fmt.Errorf("%s token refresh returned malformed JSON", name))
 	}
 	if tr.AccessToken == "" {
 		return "", s.failed(name, fmt.Errorf("%s token refresh returned no access token", name))

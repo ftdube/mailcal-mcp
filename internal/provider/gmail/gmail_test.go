@@ -239,8 +239,8 @@ func TestBodyDecoding(t *testing.T) {
 			t.Errorf("%s: body %q html %v", name, m.Body, m.BodyHTML)
 		}
 		f.mu.Lock()
-		if q := f.queries[0]; q.Get("format") != "full" {
-			t.Errorf("%s: format %q", name, q.Get("format"))
+		if len(f.queries) != 2 || f.queries[0].Get("format") != "minimal" || f.queries[1].Get("format") != "full" {
+			t.Errorf("%s: requests %v", name, f.queries)
 		}
 		f.mu.Unlock()
 	}
@@ -271,6 +271,14 @@ func TestGetRefusesOutsideInbox(t *testing.T) {
 			t.Errorf("%s: %+v %v", id, m, err)
 		}
 	}
+	// Refused before the body was ever requested.
+	f.mu.Lock()
+	for _, q := range f.queries {
+		if q.Get("format") != "minimal" {
+			t.Errorf("a refused message was fetched with %v", q)
+		}
+	}
+	f.mu.Unlock()
 	for _, id := range []string{"promo", "social"} {
 		if m, err := c.Get(context.Background(), id); err != nil || m.Body != "plain" {
 			t.Errorf("%s: %+v %v", id, m, err)

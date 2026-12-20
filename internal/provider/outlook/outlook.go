@@ -159,12 +159,24 @@ func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) 
 	if err != nil {
 		return nil, err
 	}
+	// The folder is checked before the body is requested, so nothing of a
+	// message outside the inbox beyond its folder id is downloaded.
+	msgURL := c.base + "/me/messages/" + url.PathEscape(id)
+	var folder struct {
+		ParentFolderID string `json:"parentFolderId"`
+	}
+	if err := c.api.GetJSON(ctx, msgURL+"?$select=parentFolderId", nil, &folder); err != nil {
+		return nil, err
+	}
+	if folder.ParentFolderID != inbox {
+		return nil, provider.ErrNotInInbox
+	}
 	v := url.Values{}
 	v.Set("$select", fields+",body")
 	v.Set("$expand", "attachments($select=id)")
 	header := http.Header{"Prefer": {`outlook.body-content-type="html"`}}
 	var m graphMessage
-	if err := c.api.GetJSON(ctx, c.base+"/me/messages/"+url.PathEscape(id)+"?"+v.Encode(), header, &m); err != nil {
+	if err := c.api.GetJSON(ctx, msgURL+"?"+v.Encode(), header, &m); err != nil {
 		return nil, err
 	}
 	if m.ParentFolderID != inbox {

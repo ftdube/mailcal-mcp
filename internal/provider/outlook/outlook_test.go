@@ -192,11 +192,19 @@ func TestGetRequestsHTML(t *testing.T) {
 
 // BRD: FR-READ-6
 func TestGetRefusesOutsideInbox(t *testing.T) {
-	_, c := newGraph(t)
+	g, c := newGraph(t)
 	m, err := c.Get(context.Background(), "archived")
 	if !errors.Is(err, provider.ErrNotInInbox) || m != nil || "Error: "+err.Error() != "Error: not in the inbox" {
 		t.Errorf("archived: %+v %v", m, err)
 	}
+	// Refused before the body was ever requested.
+	g.mu.Lock()
+	for _, r := range g.reqs {
+		if strings.Contains(r.URL.Query().Get("$select"), "body") || r.Header.Get("Prefer") != "" {
+			t.Errorf("a refused message was fetched with %s", r.URL)
+		}
+	}
+	g.mu.Unlock()
 	if m, err := c.Get(context.Background(), "inbox-msg"); err != nil || m.Body == "" {
 		t.Errorf("inbox: %+v %v", m, err)
 	}

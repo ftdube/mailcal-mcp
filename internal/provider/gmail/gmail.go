@@ -223,10 +223,21 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 // honoured. A message without the INBOX label, whatever its category tab,
 // is refused before its body is decoded.
 func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) {
-	var m gmailMessage
-	if err := c.api.GetJSON(ctx, c.base+"/users/me/messages/"+url.PathEscape(id)+"?format=full", nil, &m); err != nil {
+	// The labels are checked before the body is requested, so nothing of a
+	// message outside the inbox beyond its labels is downloaded.
+	msgURL := c.base + "/users/me/messages/" + url.PathEscape(id)
+	var labels gmailMessage
+	if err := c.api.GetJSON(ctx, msgURL+"?format=minimal", nil, &labels); err != nil {
 		return nil, err
 	}
+	if !labels.has("INBOX") {
+		return nil, provider.ErrNotInInbox
+	}
+	var m gmailMessage
+	if err := c.api.GetJSON(ctx, msgURL+"?format=full", nil, &m); err != nil {
+		return nil, err
+	}
+	// Moved out between the two requests.
 	if !m.has("INBOX") {
 		return nil, provider.ErrNotInInbox
 	}

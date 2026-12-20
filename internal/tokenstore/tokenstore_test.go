@@ -51,6 +51,13 @@ func newIDP(t *testing.T) *idp {
 		case "500":
 			http.Error(w, "CANARY-BODY", http.StatusInternalServerError)
 			return
+		case "truncated":
+			_, _ = io.WriteString(w, `{"access_token":"partial"`)
+			return
+		case "truncated-400":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"`)
+			return
 		case "empty":
 			_, _ = io.WriteString(w, `{"expires_in":3600}`)
 			return
@@ -451,13 +458,14 @@ func TestInvalidGrantStopsRefreshesUntilReseed(t *testing.T) {
 func TestRefreshFailures(t *testing.T) {
 	h := newHarness(t)
 	src := h.store(h.grant("outlook", "seed")).For("outlook")
-	for mode, want := range map[string]string{"500": "outlook token refresh failed (500)", "empty": "outlook token refresh returned no access token"} {
+	for mode, want := range map[string]string{"500": "outlook token refresh failed (500)", "empty": "outlook token refresh returned no access token",
+		"truncated": "outlook token refresh returned malformed JSON", "truncated-400": "outlook token refresh failed (400)"} {
 		h.idp.set(mode)
 		if _, err := src.Token(ctx); err == nil || err.Error() != want {
 			t.Errorf("%s: %v", mode, err)
 		}
 	}
-	if h.rec.count("outlook=error") != 2 {
+	if h.rec.count("outlook=error") != 4 || h.rec.count("outlook=invalid_grant") != 0 {
 		t.Errorf("counts %v", h.rec.seen)
 	}
 
