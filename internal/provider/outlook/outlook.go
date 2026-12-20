@@ -88,10 +88,8 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 	if !provider.BalancedParens(q.Query) {
 		return nil, errors.New("query has unbalanced parentheses")
 	}
-	var inbox struct {
-		ID string `json:"id"`
-	}
-	if err := c.api.GetJSON(ctx, c.base+"/me/mailFolders/inbox?$select=id", nil, &inbox); err != nil {
+	inbox, err := c.inboxID(ctx)
+	if err != nil {
 		return nil, err
 	}
 	v := url.Values{}
@@ -119,7 +117,7 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 	var out []provider.Message
 	for i := range page.Value {
 		m := &page.Value[i]
-		if m.ParentFolderID != inbox.ID || m.ReceivedDateTime.Before(q.Since) || (q.UnreadOnly && m.IsRead) {
+		if m.ParentFolderID != inbox || m.ReceivedDateTime.Before(q.Since) || (q.UnreadOnly && m.IsRead) {
 			continue
 		}
 		out = append(out, m.message())
@@ -131,6 +129,21 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 	return out, nil
 }
 
+// inboxID returns the inbox's folder id; Graph reports a message's folder
+// only by id.
+func (c *Client) inboxID(ctx context.Context) (string, error) {
+	var inbox struct {
+		ID string `json:"id"`
+	}
+	if err := c.api.GetJSON(ctx, c.base+"/me/mailFolders/inbox?$select=id", nil, &inbox); err != nil {
+		return "", err
+	}
+	if inbox.ID == "" {
+		return "", errors.New("outlook returned no inbox id")
+	}
+	return inbox.ID, nil
+}
+
 // Search builds Graph's quoted $search value: the query in parentheses,
 // its quotes and backslashes escaped so it cannot close the value early,
 // and the date clause.
@@ -139,8 +152,13 @@ func Search(query string, since time.Time) string {
 	return `"(` + esc + `) AND received>=` + since.UTC().Format("2006-01-02") + `"`
 }
 
-// Get reads one message with its body, requested as HTML.
+// Get reads one inbox message with its body, requested as HTML; a message
+// in any other folder is refused.
 func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) {
+	inbox, err := c.inboxID(ctx)
+	if err != nil {
+		return nil, err
+	}
 	v := url.Values{}
 	v.Set("$select", fields+",body")
 	v.Set("$expand", "attachments($select=id)")
@@ -148,6 +166,9 @@ func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) 
 	var m graphMessage
 	if err := c.api.GetJSON(ctx, c.base+"/me/messages/"+url.PathEscape(id)+"?"+v.Encode(), header, &m); err != nil {
 		return nil, err
+	}
+	if m.ParentFolderID != inbox {
+		return nil, provider.ErrNotInInbox
 	}
 	out := m.message()
 	out.Body = m.Body.Content

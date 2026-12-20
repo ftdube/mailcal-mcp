@@ -189,6 +189,7 @@ IDs are `FR-<AREA>-n` (functional) and `NFR-<AREA>-n` (non-functional). The SHAL
 | FR-READ-3 | A delivered message SHALL show the `FR-LIST-2` fields with the snippet replaced by the sanitized, redacted, flagged and truncated body (`SAN`, `RED`, `INJ`, `FR-SAN-11`). | The body of a fake HTML message is delivered as visible text only. | `internal/tools` test |
 | FR-READ-4 | Outlook bodies SHALL be requested as HTML. | Request carries `Prefer: outlook.body-content-type="html"`. | `internal/provider/outlook` test |
 | FR-READ-5 | Gmail bodies SHALL be fetched with `format=full`, the MIME tree walked, `text/html` preferred over `text/plain`, base64url decoded and the part's charset honoured. | Multipart fixtures with nested alternatives and an ISO-8859-1 part decode correctly. | `internal/provider/gmail` test |
+| FR-READ-6 | `read_mail` SHALL return only a message in the inbox: in Gmail one carrying the `INBOX` label, whatever its category tab; in Outlook one whose `parentFolderId` is the inbox's, Focused or Other. Any other message SHALL be refused with `Error: not in the inbox` before its body is decoded or returned. | Archived, sent and other-folder fixtures are refused; a Promotions-tab Gmail message and an Outlook inbox message are read. | `internal/provider/gmail`, `internal/provider/outlook` tests |
 
 ### 9.5 `agenda` (`AGND`)
 

@@ -3,6 +3,7 @@ package outlook
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +57,11 @@ func newGraph(t *testing.T) (*graph, *Client) {
 				msg("archived", "ARCHIVE-ID", now.Add(-3*time.Hour), false),
 			}})
 		case strings.HasPrefix(r.URL.Path, "/me/messages/"):
-			m := msg("m", "INBOX-ID", now, false)
+			folder := "INBOX-ID"
+			if strings.HasSuffix(r.URL.Path, "/archived") {
+				folder = "ARCHIVE-ID"
+			}
+			m := msg("m", folder, now, false)
 			m["body"] = map[string]string{"contentType": "html", "content": "<p>hi</p>"}
 			_ = json.NewEncoder(w).Encode(m)
 		default:
@@ -182,6 +187,26 @@ func TestGetRequestsHTML(t *testing.T) {
 	}
 	if m.Body != "<p>hi</p>" || !m.BodyHTML || m.ID != "m" {
 		t.Errorf("message %+v", m)
+	}
+}
+
+// BRD: FR-READ-6
+func TestGetRefusesOutsideInbox(t *testing.T) {
+	_, c := newGraph(t)
+	m, err := c.Get(context.Background(), "archived")
+	if !errors.Is(err, provider.ErrNotInInbox) || m != nil || "Error: "+err.Error() != "Error: not in the inbox" {
+		t.Errorf("archived: %+v %v", m, err)
+	}
+	if m, err := c.Get(context.Background(), "inbox-msg"); err != nil || m.Body == "" {
+		t.Errorf("inbox: %+v %v", m, err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{}`) }))
+	defer srv.Close()
+	c = New(srv.Client(), staticTokens{}, nil)
+	c.base = srv.URL
+	if _, err := c.Get(context.Background(), "x"); err == nil || errors.Is(err, provider.ErrNotInInbox) {
+		t.Errorf("no inbox id: %v", err)
 	}
 }
 

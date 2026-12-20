@@ -218,12 +218,17 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 	return out, nil
 }
 
-// Get reads one message with its body: the MIME tree walked, text/html
-// preferred over text/plain, base64url decoded and the charset honoured.
+// Get reads one inbox message with its body: the MIME tree walked,
+// text/html preferred over text/plain, base64url decoded and the charset
+// honoured. A message without the INBOX label, whatever its category tab,
+// is refused before its body is decoded.
 func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) {
 	var m gmailMessage
 	if err := c.api.GetJSON(ctx, c.base+"/users/me/messages/"+url.PathEscape(id)+"?format=full", nil, &m); err != nil {
 		return nil, err
+	}
+	if !m.has("INBOX") {
+		return nil, provider.ErrNotInInbox
 	}
 	out := m.message()
 	if p := findBody(&m.Payload, "text/html"); p != nil {

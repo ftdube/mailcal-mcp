@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -250,6 +251,30 @@ func TestBodyDecoding(t *testing.T) {
 	}
 	if _, err := c.Get(context.Background(), "nope"); err == nil {
 		t.Error("missing message read")
+	}
+}
+
+// BRD: FR-READ-6
+func TestGetRefusesOutsideInbox(t *testing.T) {
+	f, c := newFake(t)
+	for id, labels := range map[string][]string{
+		"archived": {"CATEGORY_UPDATES"},
+		"sent":     {"SENT"},
+		"spam":     {"SPAM"},
+		"promo":    {"INBOX", "CATEGORY_PROMOTIONS"},
+		"social":   {"INBOX", "CATEGORY_SOCIAL", "UNREAD"},
+	} {
+		f.add(id, now, labels...)
+	}
+	for _, id := range []string{"archived", "sent", "spam"} {
+		if m, err := c.Get(context.Background(), id); !errors.Is(err, provider.ErrNotInInbox) || m != nil {
+			t.Errorf("%s: %+v %v", id, m, err)
+		}
+	}
+	for _, id := range []string{"promo", "social"} {
+		if m, err := c.Get(context.Background(), id); err != nil || m.Body != "plain" {
+			t.Errorf("%s: %+v %v", id, m, err)
+		}
 	}
 }
 

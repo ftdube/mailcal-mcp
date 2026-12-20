@@ -1,9 +1,13 @@
 package provider
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
+
+// ErrNotInInbox refuses a read of a message outside the inbox.
+var ErrNotInInbox = errors.New("not in the inbox")
 
 // Message is one mail message as a provider returns it, before policy,
 // sanitization or redaction. Recipients and other headers are not kept.
