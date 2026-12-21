@@ -1,0 +1,10 @@
+# BRD: NFR-DEP-2 (verified by scripts/ci-deploy.sh)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mailcal-mcp
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

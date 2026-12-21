@@ -1,0 +1,12 @@
+# BRD: NFR-DEP-8 (verified by scripts/ci-deploy.sh)
+# Holds tokens.json only; an overlay may set storageClassName.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mailcal-mcp-state
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 64Mi

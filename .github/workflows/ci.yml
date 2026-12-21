@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      deploy: ${{ steps.filter.outputs.deploy }}
       go: ${{ steps.go.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +39,12 @@ jobs:
               - "**"
               - "!**/*.md"
               - "!LICENSE"
+            deploy:
+              - "deploy/**"
+              - "scripts/ci-deploy.sh"
+              - "scripts/test-checks.sh"
+              - "scripts/testdata/deploy/**"
+              - ".github/workflows/ci.yml"
       # setup-go's go-version-file reads the `go` line, not `toolchain`.
       - id: go
         run: echo "version=$(sed -nE 's/^toolchain go([0-9.]+)$/\1/p' go.mod)" >> "$GITHUB_OUTPUT"
@@ -216,11 +223,42 @@ jobs:
           cache-from: type=gha
       - run: scripts/ci-image.sh mailcal-mcp:ci
 
+  # BRD: NFR-DEP-1
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # renovate: datasource=go depName=sigs.k8s.io/kustomize/kustomize/v5
+      KUSTOMIZE_VERSION: v5.8.3
+      # renovate: datasource=go depName=github.com/yannh/kubeconform
+      KUBECONFORM_VERSION: v0.8.0
+      # renovate: datasource=go depName=github.com/mikefarah/yq/v4
+      YQ_VERSION: v4.55.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ needs.changes.outputs.go }}
+      - run: scripts/ci-go-matches-dockerfile.sh
+      # Built from source at pinned module versions, verified against the Go
+      # checksum database, rather than downloaded as release binaries.
+      - name: install tools
+        run: |
+          go install "sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION}"
+          go install "github.com/yannh/kubeconform/cmd/kubeconform@${KUBECONFORM_VERSION}"
+          go install "github.com/mikefarah/yq/v4@${YQ_VERSION}"
+      - run: scripts/ci-deploy.sh deploy
+      # BRD: NFR-CI-12
+      - run: scripts/test-checks.sh deploy
+
   # BRD: NFR-CI-1
   # The one required check from ci.yml: it passes only if every job passed or
   # was skipped by its path filter, so adding a job never touches the ruleset.
   gate:
-    needs: [changes, brd, decisions, lint, test, fuzz, vulncheck, scan, build]
+    needs: [changes, brd, decisions, lint, test, fuzz, vulncheck, scan, build, deploy]
     if: always()
     runs-on: ubuntu-latest
     steps:
