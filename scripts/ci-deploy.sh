@@ -131,6 +131,8 @@ check NFR-DEP-6 '
       and (.to[0] | del(.namespaceSelector)) == {podSelector: {matchLabels: {"mailcal-mcp/role": "jwks"}}}
       and (.to[0].namespaceSelector // {}) == {})] | length) as $jwks
   | (if ($np.policyTypes | sort) != ["Egress", "Ingress"] then "policyTypes is not Ingress and Egress" else empty end),
+    (($np.ingress // []) + ($np.egress // []) | .[].ports[]? | select(has("endPort"))
+      | "port \(.port) widened to a range by endPort \(.endPort)"),
     (if ($in | length) != 2 or $ingress != 1 or $monitoring != 1
       then "ingress must be exactly the main port from role ingress and the metrics port from role monitoring, got \($in)" else empty end),
     (if ($out | length) != 3 or $dns != 1 or $https != 1 or $jwks != 1
