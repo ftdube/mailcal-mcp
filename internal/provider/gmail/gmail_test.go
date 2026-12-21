@@ -310,6 +310,29 @@ func TestDeepAttachmentsCounted(t *testing.T) {
 	}
 }
 
+func TestMIMEWalkIsBounded(t *testing.T) {
+	nest := func(levels int, leaf map[string]any) map[string]any {
+		p := leaf
+		for range levels {
+			p = map[string]any{"mimeType": "multipart/mixed", "parts": []any{p}}
+		}
+		return p
+	}
+	html := map[string]any{"mimeType": "text/html", "body": map[string]string{"data": b64("<p>deep</p>")}}
+	pdf := map[string]any{"mimeType": "application/pdf", "filename": "deep.pdf"}
+	for levels, want := range map[int]string{maxPartDepth: "<p>deep</p>", maxPartDepth + 1: "", 1000: ""} {
+		f, c := newFake(t)
+		f.msgs["x"] = message(map[string]any{"mimeType": "multipart/mixed", "parts": []any{nest(levels-1, html), nest(levels-1, pdf)}})
+		m, err := c.Get(context.Background(), "x")
+		if err != nil {
+			t.Fatalf("%d levels: %v", levels, err)
+		}
+		if m.Body != want || (want == "") != (m.Attachments == 0) {
+			t.Errorf("%d levels: body %q, %d attachments", levels, m.Body, m.Attachments)
+		}
+	}
+}
+
 func TestReceivedParsing(t *testing.T) {
 	if !(&gmailMessage{InternalDate: "junk"}).received().IsZero() {
 		t.Error("junk date parsed")

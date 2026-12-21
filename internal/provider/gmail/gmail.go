@@ -139,7 +139,7 @@ func (m *gmailMessage) message() provider.Message {
 		Subject:     decodeHeader(m.Payload.header("Subject")),
 		Snippet:     html.UnescapeString(m.Snippet),
 		Unread:      m.has("UNREAD"),
-		Attachments: attachments(&m.Payload),
+		Attachments: attachments(&m.Payload, 0),
 	}
 	from := m.Payload.header("From")
 	parser := mail.AddressParser{WordDecoder: words}
@@ -151,13 +151,20 @@ func (m *gmailMessage) message() provider.Message {
 	return out
 }
 
-func attachments(p *part) int {
+// maxPartDepth bounds every walk of a message's MIME tree, which the
+// sender shapes: deeper parts are treated as absent, failing closed.
+const maxPartDepth = 32
+
+func attachments(p *part, depth int) int {
+	if depth > maxPartDepth {
+		return 0
+	}
 	n := 0
 	if p.Filename != "" {
 		n++
 	}
 	for i := range p.Parts {
-		n += attachments(&p.Parts[i])
+		n += attachments(&p.Parts[i], depth+1)
 	}
 	return n
 }
@@ -242,22 +249,25 @@ func (c *Client) Get(ctx context.Context, id string) (*provider.Message, error) 
 		return nil, provider.ErrNotInInbox
 	}
 	out := m.message()
-	if p := findBody(&m.Payload, "text/html"); p != nil {
+	if p := findBody(&m.Payload, "text/html", 0); p != nil {
 		out.BodyHTML = true
 		out.Body = decodeBody(p)
-	} else if p := findBody(&m.Payload, "text/plain"); p != nil {
+	} else if p := findBody(&m.Payload, "text/plain", 0); p != nil {
 		out.Body = decodeBody(p)
 	}
 	return &out, nil
 }
 
 // findBody returns the first inline part of the type, depth first.
-func findBody(p *part, mimeType string) *part {
+func findBody(p *part, mimeType string, depth int) *part {
+	if depth > maxPartDepth {
+		return nil
+	}
 	if p.Filename == "" && strings.EqualFold(p.MimeType, mimeType) && p.Body.Data != "" {
 		return p
 	}
 	for i := range p.Parts {
-		if f := findBody(&p.Parts[i], mimeType); f != nil {
+		if f := findBody(&p.Parts[i], mimeType, depth+1); f != nil {
 			return f
 		}
 	}
