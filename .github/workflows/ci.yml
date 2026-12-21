@@ -53,6 +53,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/test-checks.sh
+      # BRD: NFR-CI-9
+      - run: scripts/ci-modules.sh
       - run: scripts/ci-brd.sh
         env:
           GH_TOKEN: ${{ github.token }}
