@@ -22,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ftdube/mailcal-mcp/internal/config"
+	"github.com/ftdube/mailcal-mcp/internal/metrics"
 	"github.com/ftdube/mailcal-mcp/internal/tools"
 )
 
@@ -56,7 +57,7 @@ func env(t *testing.T) map[string]string {
 		"MS_CLIENT_ID":     "ms-client",
 		"MS_REFRESH_TOKEN": "seed-refresh",
 		"LISTEN_ADDR":      freeAddr(t),
-		"METRICS_ADDR":     "127.0.0.1:9",
+		"METRICS_ADDR":     freeAddr(t),
 	}
 }
 
@@ -148,7 +149,9 @@ func TestServerEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	up := &fakeUpstream{key: key}
-	srv := httptest.NewServer(handler(cfg, &http.Client{Transport: up}, log, noRecorder{}))
+	var audit bytes.Buffer
+	m := metrics.New(cfg.Policy, &audit)
+	srv := httptest.NewServer(handler(cfg, &http.Client{Transport: up}, log, m))
 	defer srv.Close()
 
 	// Refused without a token, and with one for another subject.
@@ -206,6 +209,46 @@ func TestServerEndToEnd(t *testing.T) {
 			t.Errorf("unconfigured provider requested: %s", p)
 		}
 	}
+
+	// Each call wrote an audit line, and the metrics saw the calls and the
+	// two refused requests.
+	if n := strings.Count(audit.String(), "\n"); n != 2 || !strings.Contains(audit.String(), `"tool":"list_mail"`) {
+		t.Errorf("audit:\n%s", audit.String())
+	}
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	for _, want := range []string{
+		`mail_tool_calls_total{tool="list_mail",result="ok"} 1`,
+		`mail_tool_calls_total{tool="agenda",result="error"} 1`,
+		`mail_auth_failures_total{status="401"} 1`,
+		`mail_auth_failures_total{status="403"} 1`,
+		`mail_token_refresh_total{provider="outlook",result="ok"} 1`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("metrics lack %s", want)
+		}
+	}
+}
+
+// BRD: FR-OBS-1
+func TestHealthNeedsNoTokenAndRevealsNothing(t *testing.T) {
+	vars := env(t)
+	cfg, err := config.Load(func(k string) string { return vars[k] }, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler(cfg, &http.Client{Transport: &fakeUpstream{}}, slog.New(slog.DiscardHandler), metrics.New(cfg.Policy, io.Discard)))
+	defer srv.Close()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/health", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || string(body) != `{"status":"ok"}` {
+		t.Errorf("%d %q", resp.StatusCode, body)
+	}
 }
 
 func TestRunServesUntilCancelled(t *testing.T) {
@@ -214,7 +257,7 @@ func TestRunServesUntilCancelled(t *testing.T) {
 	ready := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, func(k string) string { return vars[k] }, slog.New(slog.DiscardHandler), ready)
+		done <- run(ctx, func(k string) string { return vars[k] }, slog.New(slog.DiscardHandler), io.Discard, ready)
 	}()
 	var addr string
 	select {
@@ -231,6 +274,15 @@ func TestRunServesUntilCancelled(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("status %d", resp.StatusCode)
 	}
+	req, _ = http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+vars["METRICS_ADDR"]+"/metrics", nil)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("metrics status %d", resp.StatusCode)
+	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("run: %v", err)
@@ -238,12 +290,12 @@ func TestRunServesUntilCancelled(t *testing.T) {
 }
 
 func TestRunRefusesBadConfiguration(t *testing.T) {
-	if err := run(context.Background(), func(string) string { return "" }, slog.New(slog.DiscardHandler), nil); err == nil {
+	if err := run(context.Background(), func(string) string { return "" }, slog.New(slog.DiscardHandler), io.Discard, nil); err == nil {
 		t.Error("started without configuration")
 	}
 	vars := env(t)
 	vars["LISTEN_ADDR"] = "127.0.0.1:99999"
-	if err := run(context.Background(), func(k string) string { return vars[k] }, slog.New(slog.DiscardHandler), nil); err == nil {
+	if err := run(context.Background(), func(k string) string { return vars[k] }, slog.New(slog.DiscardHandler), io.Discard, nil); err == nil {
 		t.Error("started on an invalid address")
 	}
 }
