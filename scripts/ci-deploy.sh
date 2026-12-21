@@ -59,14 +59,25 @@ if [ $err -ne 0 ]; then exit 1; fi
 
 # Shared definitions over the one Deployment.
 defs='
-  (.[] | select(.kind == "Deployment")) as $d
+  . as $all
+  | (.[] | select(.kind == "Deployment")) as $d
   | $d.spec.template.spec as $p
   | $p.containers as $cs
   | ($cs[0].env // [] | map({(.name): .value}) | add // {}) as $env'
 
-check NFR-DEP-2 '.[] | select(.kind == "Namespace")
-  | if .metadata.labels["pod-security.kubernetes.io/enforce"] != "restricted"
-    then "namespace \(.metadata.name) does not enforce restricted" else empty end'
+check NFR-DEP-2 '
+  (.[] | select(.kind == "Deployment") | .metadata.namespace) as $ns
+  | [.[] | select(.kind == "Namespace" and .metadata.name == $ns)] as $n
+  | if ($n | length) != 1 then "the Deployment'"'"'s namespace \($ns) is not in the build"
+    elif $n[0].metadata.labels["pod-security.kubernetes.io/enforce"] != "restricted"
+    then "namespace \($ns) does not enforce restricted" else empty end'
+
+# Everything namespaced lives beside the Deployment, so selectors, claims and
+# ConfigMap references resolve to the objects checked here.
+check namespace '
+  (.[] | select(.kind == "Deployment") | .metadata.namespace) as $ns
+  | .[] | select(.kind != "Namespace" and .metadata.namespace != $ns)
+  | "\(.kind) \(.metadata.name) is in \(.metadata.namespace), not \($ns)"'
 
 check NFR-DEP-3 "$defs"'
   | (if ($cs | length) != 1 then "want one container" else empty end),
@@ -116,7 +127,7 @@ check NFR-DEP-6 '
   | ([$out[] | select(.ports == [{port: 443, protocol: "TCP"}] and (.to | length) == 1
       and .to[0].ipBlock.cidr == "0.0.0.0/0"
       and (.to[0].ipBlock.except | sort) == ["10.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"])] | length) as $https
-  | ([$out[] | select((.ports | length) == 1 and .ports[0].protocol == "TCP" and (.to | length) == 1
+  | ([$out[] | select((.ports | length) == 1 and .ports[0].protocol == "TCP" and .ports[0].port != null and (.to | length) == 1
       and (.to[0] | del(.namespaceSelector)) == {podSelector: {matchLabels: {"mailcal-mcp/role": "jwks"}}}
       and (.to[0].namespaceSelector // {}) == {})] | length) as $jwks
   | (if ($np.policyTypes | sort) != ["Egress", "Ingress"] then "policyTypes is not Ingress and Egress" else empty end),
@@ -126,7 +137,7 @@ check NFR-DEP-6 '
       then "egress must be exactly DNS on 53, TCP 443 outside the four private and link-local ranges, and one TCP port to role jwks pods, got \($out)" else empty end),
     ((.[] | select(.kind == "Deployment") | .spec.template.metadata.labels // {}) as $pod
       | def selects: . != null and . != {} and (to_entries | all(.value == $pod[.key]));
-      (if ($np.podSelector.matchLabels | selects) | not then "the NetworkPolicy does not select the pod" else empty end),
+      (if ($np.podSelector | keys) != ["matchLabels"] or ($np.podSelector.matchLabels | selects | not) then "the NetworkPolicy does not select the pod" else empty end),
       (if (.[] | select(.kind == "Service") | .spec.selector | selects) | not then "the Service does not select the pod" else empty end)),
     (.[] | select(.kind == "Service") | .spec.ports
       | if length != 1 or .[0].port != $main or ((.[0].targetPort == "http" or .[0].targetPort == $main) | not)
@@ -143,9 +154,12 @@ check NFR-DEP-8 "$defs"'
   | ($p.volumes // [] | map(select(.persistentVolumeClaim)) | .[0]) as $v
   | ($cs[0].volumeMounts // [] | map(select(.name == $v.name)) | .[0].mountPath) as $mp
   | (if $mp != ($env.STATE_PATH // "/state") then "state volume is mounted at \($mp), not STATE_PATH" else empty end)'
-check NFR-DEP-8 '
-  .[] | select(.kind == "PersistentVolumeClaim")
-  | if .spec.accessModes != ["ReadWriteOnce"] then "PVC \(.metadata.name) is not ReadWriteOnce" else empty end'
+check NFR-DEP-8 "$defs"'
+  | ($p.volumes // [] | map(select(.persistentVolumeClaim)) | .[0].persistentVolumeClaim.claimName) as $claim
+  | [$all[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == $claim)] as $pvc
+  | if ($pvc | length) != 1 then "state claim \($claim) is not in the build"
+    elif $pvc[0].spec.accessModes != ["ReadWriteOnce"] then "PVC \($claim) is not ReadWriteOnce"
+    else empty end'
 
 check NFR-DEP-9 "$defs"'
   | ($cs[0].ports // []) as $ports
