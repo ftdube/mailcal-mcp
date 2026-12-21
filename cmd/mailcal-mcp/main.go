@@ -4,11 +4,13 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 	"github.com/ftdube/mailcal-mcp/internal/auth"
 	"github.com/ftdube/mailcal-mcp/internal/config"
+	"github.com/ftdube/mailcal-mcp/internal/metrics"
 	"github.com/ftdube/mailcal-mcp/internal/provider"
 	"github.com/ftdube/mailcal-mcp/internal/provider/gcal"
 	"github.com/ftdube/mailcal-mcp/internal/provider/gmail"
@@ -36,16 +39,17 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	if err := run(ctx, os.Getenv, log, nil); err != nil {
+	if err := run(ctx, os.Getenv, log, os.Stdout, nil); err != nil {
 		log.Error("stopped", "error", err)
 		stop()
 		os.Exit(1) //nolint:gocritic // stop has run
 	}
 }
 
-// run loads the configuration, serves until ctx ends, then shuts down. When
-// ready is not nil it receives the listening address.
-func run(ctx context.Context, getenv func(string) string, log *slog.Logger, ready chan<- string) error {
+// run loads the configuration, serves MCP on LISTEN_ADDR and metrics on
+// METRICS_ADDR until ctx ends, then shuts both down. Audit lines go to audit.
+// When ready is not nil it receives the MCP listener's address.
+func run(ctx context.Context, getenv func(string) string, log *slog.Logger, audit io.Writer, ready chan<- string) error {
 	cfg, err := config.Load(getenv, log)
 	if err != nil {
 		return err
@@ -54,36 +58,63 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger, read
 	if err != nil {
 		return err
 	}
-	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.ListenAddr)
+	m := metrics.New(cfg.Policy, audit)
+	lc := new(net.ListenConfig)
+	ln, err := lc.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Handler:           handler(cfg, client, log, noRecorder{}),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		MaxHeaderBytes:    64 << 10,
+	mln, err := lc.Listen(ctx, "tcp", cfg.MetricsAddr)
+	if err != nil {
+		_ = ln.Close()
+		return err
 	}
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
-	log.Info("listening", "addr", ln.Addr().String())
+	servers := []*http.Server{newServer(handler(cfg, client, log, m)), newServer(m.Handler())}
+	served := make(chan error, len(servers))
+	for i, l := range []net.Listener{ln, mln} {
+		go func() { served <- servers[i].Serve(l) }()
+	}
+	log.Info("listening", "addr", ln.Addr().String(), "metrics_addr", mln.Addr().String())
 	if ready != nil {
 		ready <- ln.Addr().String()
 	}
+	var failed error
+	pending := len(servers)
 	select {
-	case err := <-served:
-		return err
+	case failed = <-served:
+		pending--
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGrace)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil {
-		return err
+	// Concurrently, so both drain within the one grace period.
+	errs := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, s := range servers {
+		wg.Go(func() { errs[i] = s.Shutdown(shutdown) })
 	}
-	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	wg.Wait()
+	if failed == nil {
+		failed = errors.Join(errs...)
+	}
+	for range pending {
+		if err := <-served; failed == nil {
+			failed = err
+		}
+	}
+	if !errors.Is(failed, http.ErrServerClosed) {
+		return failed
 	}
 	return nil
+}
+
+func newServer(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
 }
 
 // recorder receives what the metrics and the audit line are built from.
@@ -91,14 +122,8 @@ type recorder interface {
 	provider.Recorder
 	tokenstore.Recorder
 	tools.Recorder
+	auth.Recorder
 }
-
-// noRecorder drops everything until the metrics and audit of issue #8.
-type noRecorder struct{}
-
-func (noRecorder) ProviderError(string)        {}
-func (noRecorder) TokenRefresh(string, string) {}
-func (noRecorder) Record(tools.Call)           {}
 
 // handler assembles the server: every provider request goes through client,
 // the host-allowlisted one in production.
@@ -137,11 +162,13 @@ func handler(cfg *config.Config, client *http.Client, log *slog.Logger, rec reco
 
 	mux := http.NewServeMux()
 	mux.Handle(MCPPath, mcpHandler)
+	mux.Handle(auth.HealthPath, metrics.Health())
 	guard := auth.NewGuard(auth.Settings{
 		Issuer:          cfg.OIDCIssuer,
 		ClientID:        cfg.MCPClientID,
 		BaseURL:         cfg.MCPBaseURL,
 		AllowedSubjects: cfg.AllowedSubjects,
 	}, auth.NewKeys(cfg.OIDCJWKSURI, client), log)
+	guard.SetRecorder(rec)
 	return guard.Wrap(mux)
 }
