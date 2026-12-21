@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -503,5 +504,34 @@ func TestWindowsRunFromFetchEnd(t *testing.T) {
 	h.clock.add(retryAfterFailure)
 	if _, err := h.keys.Key(context.Background(), "a"); err != nil {
 		t.Errorf("no retry after the delay: %v", err)
+	}
+}
+
+type failures struct {
+	mu     sync.Mutex
+	counts map[int]int
+}
+
+func (f *failures) AuthFailure(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts[status]++
+}
+
+// BRD: NFR-OBS-10
+func TestRejectionsAreCounted(t *testing.T) {
+	h := newHarness(t)
+	h.do("/mcp", "") // no recorder yet: nothing to count, nothing to panic on
+	rec := &failures{counts: map[int]int{}}
+	h.guard.SetRecorder(rec)
+	a, _ := testKeys(t)
+	h.do("/mcp", "")
+	h.do("/mcp", "Bearer not.a.jwt")
+	h.do("/mcp", "Bearer "+sign(t, a, "a", h.claims(func(c jwt.MapClaims) { c["sub"] = "intruder-sub" })))
+	h.do("/mcp", "Bearer "+h.valid(t))
+	h.do(HealthPath, "")
+	h.do(MetadataPath, "")
+	if want := map[int]int{401: 2, 403: 1}; !maps.Equal(rec.counts, want) {
+		t.Errorf("counts %v, want %v", rec.counts, want)
 	}
 }

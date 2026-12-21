@@ -63,6 +63,18 @@ var detectors = []detector{
 	{kind: "NUMBER", find: findLongNumbers, on: func(o Options) bool { return o.LongNumbers }},
 }
 
+// Kinds returns every placeholder kind Redact counts, sorted.
+func Kinds() []string {
+	var kinds []string
+	for _, d := range detectors {
+		if !slices.Contains(kinds, d.kind) {
+			kinds = append(kinds, d.kind)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
+}
+
 // maxPlaceholderDigits is the largest digit group (sanitize.DigitGroup) a
 // protected placeholder may hold.
 // No placeholder this package or sanitize generates holds more, so a
