@@ -30,9 +30,9 @@ func (r refusal) Error() string { return string(r) }
 const errWithheld refusal = "withheld by policy."
 
 // The id alphabet of each provider (FR-READ-1): Gmail ids are hexadecimal,
-// Graph ids URL-safe base64.
+// Graph ids base64, standard or URL-safe; the providers path-escape them.
 var idAlphabet = map[string]*regexp.Regexp{
-	Outlook: regexp.MustCompile(`^[A-Za-z0-9_=-]+$`),
+	Outlook: regexp.MustCompile(`^[A-Za-z0-9+/_=-]+$`),
 	Gmail:   regexp.MustCompile(`^[A-Za-z0-9]+$`),
 }
 
@@ -87,9 +87,11 @@ func (s *Server) listMail(ctx context.Context, raw json.RawMessage, c *Call) (st
 	}
 	query := ""
 	if a.Query != nil {
-		query = strings.TrimSpace(*a.Query)
+		query = *a.Query
 	}
+	// Measured as sent, before trimming.
 	c.QueryLength = utf8.RuneCountInString(query)
+	query = strings.TrimSpace(query)
 	if c.QueryLength > MaxQuery {
 		return "", fmt.Errorf("query over %d characters", MaxQuery)
 	}

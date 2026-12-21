@@ -161,7 +161,7 @@ func decode(raw json.RawMessage, into any) error {
 // (FR-COM-4).
 func clamp(v *float64, def, lo, hi int) int {
 	if v == nil {
-		return def
+		return min(max(def, lo), hi)
 	}
 	switch {
 	case math.IsNaN(*v) || *v < float64(lo):

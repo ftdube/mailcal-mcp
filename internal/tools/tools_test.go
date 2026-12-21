@@ -319,6 +319,34 @@ func merge(m map[string]any, key string, value any) map[string]any {
 	return out
 }
 
+func TestDefaultsStayWithinPolicyLimits(t *testing.T) {
+	h := newHarness(t, testPolicy+"limits:\n  days_max: 3\n  list_max: 2\n")
+	for i := range 5 {
+		h.gm.list = append(h.gm.list, msg(fmt.Sprintf("a%d", i), time.Duration(i)*time.Hour, "shop.example", "x"))
+	}
+	text := h.call(t, "list_mail", map[string]any{"account": "gmail"})
+	if q := h.gm.queries[0]; q.Days != 3 || items(text) != 2 {
+		t.Errorf("days %d, %d items", q.Days, items(text))
+	}
+	h.call(t, "agenda", nil)
+	today := time.Date(2026, 12, 21, 0, 0, 0, 0, toronto)
+	if r := h.cal.requests[0]; !r.to.Equal(today.AddDate(0, 0, 4)) {
+		t.Errorf("agenda window ends %v", r.to)
+	}
+}
+
+func TestOutlookIDsMayHoldStandardBase64(t *testing.T) {
+	h := newHarness(t, testPolicy)
+	h.outlook.get = &provider.Message{ID: "AAk/x+y=", FromAddress: "a@shop.example"}
+	h.outlook.list = []provider.Message{*h.outlook.get}
+	if text := h.call(t, "read_mail", map[string]any{"id": "outlook:AAk/x+y="}); strings.HasPrefix(text, "Error: ") {
+		t.Errorf("read: %q", text)
+	}
+	if text := h.call(t, "list_mail", map[string]any{"account": "outlook"}); !strings.Contains(text, "id: outlook:AAk/x+y= ") {
+		t.Errorf("list:\n%s", text)
+	}
+}
+
 // BRD: FR-COM-5, FR-COM-6, FR-READ-1, FR-LIST-6
 func TestBadInputIsAnErrorResult(t *testing.T) {
 	h := newHarness(t, testPolicy)
@@ -331,6 +359,7 @@ func TestBadInputIsAnErrorResult(t *testing.T) {
 		{"list_mail", map[string]any{"days": "seven"}},
 		{"list_mail", map[string]any{"url": "https://x.example"}},
 		{"list_mail", map[string]any{"query": strings.Repeat("q", 201)}},
+		{"list_mail", map[string]any{"query": "q" + strings.Repeat(" ", 200)}},
 		{"list_mail", map[string]any{"query": "a) OR (b"}},
 		{"read_mail", map[string]any{}},
 		{"read_mail", map[string]any{"id": "imap:1"}},
