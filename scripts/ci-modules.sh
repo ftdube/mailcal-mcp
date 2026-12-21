@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# BRD: NFR-SUP-1, FR-PROV-10 (verified by scripts/test-checks.sh)
 # Every direct requirement in go.mod has a reasoned row in BRD.md Appendix A,
 # and every row names a module go.mod requires (NFR-SUP-1).
 #

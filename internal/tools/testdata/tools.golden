@@ -1,0 +1,85 @@
+[
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "List calendar events from the start of today minus days_back to the end of today plus days_ahead, earliest first. Events withheld by policy show as busy.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "days_ahead": {
+          "description": "Days after today (default 7)",
+          "type": "integer"
+        },
+        "days_back": {
+          "description": "Days before today (default 0)",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "agenda",
+    "title": "Agenda"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "List inbox messages from the last days, newest first, across the configured accounts. Each item shows an id for read_mail, the time, the sender's name and domain, subject, snippet, unread state and attachment count. Messages withheld by policy appear only as counts per category.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "all (default), outlook or gmail",
+          "type": "string"
+        },
+        "days": {
+          "description": "How many days back to look (default 7)",
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Most messages to return (default 25)",
+          "type": "integer"
+        },
+        "query": {
+          "description": "Provider search syntax, at most 200 characters",
+          "type": "string"
+        },
+        "unread_only": {
+          "description": "Only unread messages (default false)",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_mail",
+    "title": "List mail"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Read one inbox message by the id list_mail gave, with its body as plain text.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "outlook:\u003cid\u003e or gmail:\u003cid\u003e",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "read_mail",
+    "title": "Read mail"
+  }
+]
