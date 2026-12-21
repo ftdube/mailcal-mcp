@@ -8,6 +8,25 @@ linters:
     - gosec
     - noctx
     - revive
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^(fmt\.Print(|f|ln)|print|println)$
+        # BRD: FR-BOOT-4, NFR-DATA-1
+        # The server writes only STATE_PATH/tokens.json, through
+        # internal/tokenstore; the bootstrap tool writes no file at all.
+        - pattern: ^os\.(Create|CreateTemp|OpenFile|WriteFile|Mkdir|MkdirAll|MkdirTemp|Rename|Remove|RemoveAll|Link|Symlink|Chmod|Chown|Lchown|Chtimes|Truncate|CopyFS)$
+          msg: only internal/tokenstore writes files
+        - pattern: ^ioutil\.(WriteFile|TempFile|TempDir)$
+          msg: only internal/tokenstore writes files
+  exclusions:
+    rules:
+      - path: ^internal/tokenstore/tokenstore\.go$
+        linters: [forbidigo]
+        text: only internal/tokenstore writes files
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: only internal/tokenstore writes files
 formatters:
   enable:
     - gofmt
