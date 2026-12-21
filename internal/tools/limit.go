@@ -30,15 +30,16 @@ func NewLimiter(n int, wait time.Duration) *Limiter {
 
 // Acquire takes a slot, returning the function that frees it, or ErrBusy.
 func (l *Limiter) Acquire(ctx context.Context) (func(), error) {
-	// select picks at random among ready cases, so a cancelled call is
-	// turned away before it can win a free slot.
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	t := time.NewTimer(l.wait)
 	defer t.Stop()
 	select {
 	case l.slots <- struct{}{}:
+		// select picks at random among ready cases, so a cancelled call
+		// can win a free slot: hand it back.
+		if err := ctx.Err(); err != nil {
+			<-l.slots
+			return nil, err
+		}
 		return func() { <-l.slots }, nil
 	case <-t.C:
 		return nil, ErrBusy
