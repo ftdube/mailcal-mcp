@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -86,10 +87,15 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger, audi
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGrace)
 	defer cancel()
-	for _, s := range servers {
-		if err := s.Shutdown(shutdown); err != nil && failed == nil {
-			failed = err
-		}
+	// Concurrently, so both drain within the one grace period.
+	errs := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, s := range servers {
+		wg.Go(func() { errs[i] = s.Shutdown(shutdown) })
+	}
+	wg.Wait()
+	if failed == nil {
+		failed = errors.Join(errs...)
 	}
 	for range pending {
 		if err := <-served; failed == nil {
