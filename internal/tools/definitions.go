@@ -46,6 +46,15 @@ var definitions = []definition{
 	},
 }
 
+// Names returns the tool names, in definition order.
+func Names() []string {
+	names := make([]string, len(definitions))
+	for i, d := range definitions {
+		names[i] = d.name
+	}
+	return names
+}
+
 func (d definition) tool() *mcp.Tool {
 	return &mcp.Tool{
 		Name:        d.name,

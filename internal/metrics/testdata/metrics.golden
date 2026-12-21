@@ -1,0 +1,92 @@
+# HELP mail_tool_calls_total Tool calls by tool and result.
+# TYPE mail_tool_calls_total counter
+mail_tool_calls_total{tool="agenda",result="busy"} 0
+mail_tool_calls_total{tool="agenda",result="error"} 1
+mail_tool_calls_total{tool="agenda",result="ok"} 0
+mail_tool_calls_total{tool="list_mail",result="busy"} 0
+mail_tool_calls_total{tool="list_mail",result="error"} 0
+mail_tool_calls_total{tool="list_mail",result="ok"} 2
+mail_tool_calls_total{tool="read_mail",result="busy"} 0
+mail_tool_calls_total{tool="read_mail",result="error"} 0
+mail_tool_calls_total{tool="read_mail",result="ok"} 0
+# HELP mail_tool_seconds Tool call duration in seconds.
+# TYPE mail_tool_seconds histogram
+mail_tool_seconds_bucket{tool="agenda",le="0.05"} 0
+mail_tool_seconds_bucket{tool="agenda",le="0.1"} 0
+mail_tool_seconds_bucket{tool="agenda",le="0.25"} 0
+mail_tool_seconds_bucket{tool="agenda",le="0.5"} 0
+mail_tool_seconds_bucket{tool="agenda",le="1"} 0
+mail_tool_seconds_bucket{tool="agenda",le="2.5"} 0
+mail_tool_seconds_bucket{tool="agenda",le="5"} 0
+mail_tool_seconds_bucket{tool="agenda",le="10"} 0
+mail_tool_seconds_bucket{tool="agenda",le="30"} 0
+mail_tool_seconds_bucket{tool="agenda",le="+Inf"} 1
+mail_tool_seconds_sum{tool="agenda"} 45
+mail_tool_seconds_count{tool="agenda"} 1
+mail_tool_seconds_bucket{tool="list_mail",le="0.05"} 0
+mail_tool_seconds_bucket{tool="list_mail",le="0.1"} 0
+mail_tool_seconds_bucket{tool="list_mail",le="0.25"} 0
+mail_tool_seconds_bucket{tool="list_mail",le="0.5"} 1
+mail_tool_seconds_bucket{tool="list_mail",le="1"} 2
+mail_tool_seconds_bucket{tool="list_mail",le="2.5"} 2
+mail_tool_seconds_bucket{tool="list_mail",le="5"} 2
+mail_tool_seconds_bucket{tool="list_mail",le="10"} 2
+mail_tool_seconds_bucket{tool="list_mail",le="30"} 2
+mail_tool_seconds_bucket{tool="list_mail",le="+Inf"} 2
+mail_tool_seconds_sum{tool="list_mail"} 1.3
+mail_tool_seconds_count{tool="list_mail"} 2
+mail_tool_seconds_bucket{tool="read_mail",le="0.05"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="0.1"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="0.25"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="0.5"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="1"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="2.5"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="5"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="10"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="30"} 0
+mail_tool_seconds_bucket{tool="read_mail",le="+Inf"} 0
+mail_tool_seconds_sum{tool="read_mail"} 0
+mail_tool_seconds_count{tool="read_mail"} 0
+# HELP mail_redactions_total Placeholders written by redaction, by kind.
+# TYPE mail_redactions_total counter
+mail_redactions_total{kind="ACCOUNT"} 0
+mail_redactions_total{kind="ADDRESS"} 0
+mail_redactions_total{kind="CARD"} 2
+mail_redactions_total{kind="CODE"} 0
+mail_redactions_total{kind="DOB"} 0
+mail_redactions_total{kind="EMAIL"} 0
+mail_redactions_total{kind="HEALTH-CARD"} 0
+mail_redactions_total{kind="IBAN"} 0
+mail_redactions_total{kind="LICENCE"} 0
+mail_redactions_total{kind="NUMBER"} 0
+mail_redactions_total{kind="PASSPORT"} 0
+mail_redactions_total{kind="PHONE"} 0
+mail_redactions_total{kind="POSTAL"} 0
+mail_redactions_total{kind="SIN"} 0
+mail_redactions_total{kind="SSN"} 0
+mail_redactions_total{kind="TOKEN"} 0
+# HELP mail_withheld_total Messages withheld by policy, by category.
+# TYPE mail_withheld_total counter
+mail_withheld_total{category="financial"} 0
+mail_withheld_total{category="odd \"quoted\" \\ category\nline"} 1
+mail_withheld_total{category="unverified"} 0
+# HELP mail_injection_flags_total Items flagged as possible prompt injection.
+# TYPE mail_injection_flags_total counter
+mail_injection_flags_total 1
+# HELP mail_provider_errors_total Failed provider requests by provider.
+# TYPE mail_provider_errors_total counter
+mail_provider_errors_total{provider="gmail"} 0
+mail_provider_errors_total{provider="google-calendar"} 0
+mail_provider_errors_total{provider="outlook"} 1
+# HELP mail_token_refresh_total Token refreshes by provider and result.
+# TYPE mail_token_refresh_total counter
+mail_token_refresh_total{provider="google",result="error"} 0
+mail_token_refresh_total{provider="google",result="invalid_grant"} 1
+mail_token_refresh_total{provider="google",result="ok"} 0
+mail_token_refresh_total{provider="outlook",result="error"} 0
+mail_token_refresh_total{provider="outlook",result="invalid_grant"} 0
+mail_token_refresh_total{provider="outlook",result="ok"} 0
+# HELP mail_auth_failures_total Rejected requests by status.
+# TYPE mail_auth_failures_total counter
+mail_auth_failures_total{status="401"} 0
+mail_auth_failures_total{status="403"} 1

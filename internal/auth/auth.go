@@ -29,6 +29,11 @@ type Settings struct {
 	AllowedSubjects []string
 }
 
+// Recorder counts rejected requests by status: 401 or 403.
+type Recorder interface {
+	AuthFailure(status int)
+}
+
 // Guard validates Bearer tokens in front of a handler.
 type Guard struct {
 	settings Settings
@@ -36,6 +41,17 @@ type Guard struct {
 	log      *slog.Logger
 	parser   *jwt.Parser
 	now      func() time.Time
+	rec      Recorder
+}
+
+// SetRecorder makes the guard count its rejections in rec; until it is
+// called, they are not counted.
+func (g *Guard) SetRecorder(rec Recorder) { g.rec = rec }
+
+func (g *Guard) count(status int) {
+	if g.rec != nil {
+		g.rec.AuthFailure(status)
+	}
 }
 
 // NewGuard returns a guard using keys for signature checks.
@@ -80,6 +96,7 @@ func (g *Guard) Wrap(next http.Handler) http.Handler {
 			// The subject comes from a token the identity provider signed,
 			// so it is the operator's data, not the caller's.
 			g.log.Warn("forbidden subject", "path", r.URL.Path, "sub", sub)
+			g.count(http.StatusForbidden)
 			writeJSON(w, http.StatusForbidden, `{"error":"forbidden"}`)
 			return
 		}
@@ -116,6 +133,7 @@ func (g *Guard) validate(r *http.Request, raw string) (string, error) {
 // never a byte of the header, the token or why it failed.
 func (g *Guard) fail(w http.ResponseWriter, r *http.Request, headerPresent bool, status int, msg, body string) {
 	g.log.Warn("authentication failed", "path", r.URL.Path, "authorization_header", headerPresent, "result", msg)
+	g.count(status)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="`+g.settings.BaseURL+`", resource_metadata="`+g.settings.BaseURL+MetadataPath+`"`)
 	writeJSON(w, status, body)
 }
