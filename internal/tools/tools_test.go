@@ -714,6 +714,17 @@ func TestAgendaCapsEvents(t *testing.T) {
 	if !strings.HasSuffix(text, "\n[more: 30 events not shown]\n") {
 		t.Errorf("no more line:\n%s", text[len(text)-80:])
 	}
+
+	// A calendar that fills its scan may hold more than it returned.
+	h.cal.events["cal-work-id"] = nil
+	h.cal.events["cal-personal-id"] = nil
+	for i := range eventScan + 1 {
+		h.cal.events["cal-work-id"] = append(h.cal.events["cal-work-id"], event("F", start.Add(time.Duration(i)*time.Minute)))
+	}
+	text = h.call(t, "agenda", nil)
+	if !strings.HasSuffix(text, "\n[more: at least 200 events not shown]\n") {
+		t.Errorf("no lower bound:\n%s", text[len(text)-80:])
+	}
 }
 
 // BRD: NFR-DATA-2
