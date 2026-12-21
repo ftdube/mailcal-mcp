@@ -5,6 +5,8 @@ kind: Service
 metadata:
   name: mailcal-mcp
 spec:
+  selector:
+    app.kubernetes.io/name: mailcal-mcp
   ports:
     - name: http
       port: 8000

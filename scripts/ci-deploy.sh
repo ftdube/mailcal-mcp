@@ -99,26 +99,38 @@ check NFR-DEP-5 "$defs"'
   | (if $d.spec.replicas != 1 then "replicas is \($d.spec.replicas), not 1" else empty end),
     (if $d.spec.strategy.type != "Recreate" then "strategy is not Recreate" else empty end)'
 
+# The NetworkPolicy must equal this shape exactly; only the JWKS port is the
+# overlay's to choose. Ports are normalised with TCP as the default protocol.
 check NFR-DEP-6 '
+  def ports: [(.ports // [])[] | {port, protocol: (.protocol // "TCP")}] | sort_by(.port, .protocol);
+  def role(r): {namespaceSelector: {matchLabels: {"mailcal-mcp/role": r}}};
   (.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].ports) as $ports
   | ($ports | map(select(.name == "http")) | .[0].containerPort) as $main
   | ($ports | map(select(.name == "metrics")) | .[0].containerPort) as $metrics
   | (.[] | select(.kind == "NetworkPolicy") | .spec) as $np
+  | [($np.ingress // [])[] | {from, ports: ports}] as $in
+  | [($np.egress // [])[] | {to, ports: ports}] as $out
+  | ([$in[] | select(.from == [role("ingress")] and .ports == [{port: $main, protocol: "TCP"}])] | length) as $ingress
+  | ([$in[] | select(.from == [role("monitoring")] and .ports == [{port: $metrics, protocol: "TCP"}])] | length) as $monitoring
+  | ([$out[] | select(.to == null and .ports == [{port: 53, protocol: "TCP"}, {port: 53, protocol: "UDP"}])] | length) as $dns
+  | ([$out[] | select(.ports == [{port: 443, protocol: "TCP"}] and (.to | length) == 1
+      and .to[0].ipBlock.cidr == "0.0.0.0/0"
+      and (.to[0].ipBlock.except | sort) == ["10.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"])] | length) as $https
+  | ([$out[] | select((.ports | length) == 1 and .ports[0].protocol == "TCP" and (.to | length) == 1
+      and (.to[0] | del(.namespaceSelector)) == {podSelector: {matchLabels: {"mailcal-mcp/role": "jwks"}}}
+      and (.to[0].namespaceSelector // {}) == {})] | length) as $jwks
   | (if ($np.policyTypes | sort) != ["Egress", "Ingress"] then "policyTypes is not Ingress and Egress" else empty end),
-    ([$np.ingress[]? | .ports[]?.port] | unique) as $in
-    | (if $in != ([$main, $metrics] | unique) then "ingress ports are \($in), want \([$main, $metrics])" else empty end),
-    ($np.ingress[]? | select(any(.ports[]?; .port == $main) and (.from // [] | length) == 0) | "main port open to every source"),
-    ($np.ingress[]? | select(any(.ports[]?; .port == $metrics) and (.from // [] | length) == 0) | "metrics port open to every source"),
-    ($np.egress[]? | select((.ports // []) | length == 0) | "an egress rule allows every port"),
-    ($np.egress[]? | select(.to != null) | .to[] | select(.ipBlock)
-      | select((.ipBlock.except // []) | sort != ["10.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"])
-      | "ipBlock \(.ipBlock.cidr) does not except exactly the four private and link-local ranges"),
-    ($np.egress[]? | select(.to != null) | .to[] | select(.ipBlock == null and .podSelector == null)
-      | "an egress peer is not limited to selected pods"),
-    ($np.egress[]? | select(.to == null) | .ports[] | select(.port != 53) | "port \(.port) open to every destination"),
+    (if ($in | length) != 2 or $ingress != 1 or $monitoring != 1
+      then "ingress must be exactly the main port from role ingress and the metrics port from role monitoring, got \($in)" else empty end),
+    (if ($out | length) != 3 or $dns != 1 or $https != 1 or $jwks != 1
+      then "egress must be exactly DNS on 53, TCP 443 outside the four private and link-local ranges, and one TCP port to role jwks pods, got \($out)" else empty end),
+    ((.[] | select(.kind == "Deployment") | .spec.template.metadata.labels // {}) as $pod
+      | def selects: . != null and . != {} and (to_entries | all(.value == $pod[.key]));
+      (if ($np.podSelector.matchLabels | selects) | not then "the NetworkPolicy does not select the pod" else empty end),
+      (if (.[] | select(.kind == "Service") | .spec.selector | selects) | not then "the Service does not select the pod" else empty end)),
     (.[] | select(.kind == "Service") | .spec.ports
-      | if length != 1 or ((.[0].targetPort == "http" or .[0].targetPort == $main) | not)
-        then "the Service exposes \(map(.targetPort)), not the main port alone" else empty end)'
+      | if length != 1 or .[0].port != $main or ((.[0].targetPort == "http" or .[0].targetPort == $main) | not)
+        then "the Service must expose the main port \($main) alone, got \(map({port, targetPort}))" else empty end)'
 
 check NFR-DEP-7 '
   ([.[] | select(.kind == "ConfigMap") | .metadata.name]) as $cms

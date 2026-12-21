@@ -5,7 +5,9 @@ kind: NetworkPolicy
 metadata:
   name: mailcal-mcp
 spec:
-  podSelector: {}
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mailcal-mcp
   policyTypes:
     - Ingress
     - Egress

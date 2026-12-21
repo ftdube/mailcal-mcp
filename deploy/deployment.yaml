@@ -6,6 +6,9 @@ metadata:
 spec:
   # One writer of tokens.json (constraint C4): never two pods, even in a rollout.
   replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mailcal-mcp
   strategy:
     type: Recreate
   template:

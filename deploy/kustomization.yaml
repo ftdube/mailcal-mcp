@@ -5,10 +5,12 @@ kind: Kustomization
 
 namespace: mailcal-mcp
 
+# Selectors are written out in each resource: includeSelectors would also add
+# this label to the NetworkPolicy's JWKS peer, selecting no issuer pod.
 labels:
   - pairs:
       app.kubernetes.io/name: mailcal-mcp
-    includeSelectors: true
+    includeTemplates: true
 
 resources:
   - namespace.yaml
