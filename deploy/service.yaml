@@ -1,0 +1,14 @@
+# BRD: NFR-DEP-6 (verified by scripts/ci-deploy.sh)
+# The main port only: metrics are scraped from the pod, never routed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailcal-mcp
+spec:
+  selector:
+    app.kubernetes.io/name: mailcal-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP

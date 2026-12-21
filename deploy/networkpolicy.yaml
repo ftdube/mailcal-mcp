@@ -1,0 +1,54 @@
+# BRD: NFR-DEP-6 (verified by scripts/ci-deploy.sh)
+# Overlay labels and the JWKS port: REBUILD.md step 4.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mailcal-mcp
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mailcal-mcp
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              mailcal-mcp/role: ingress
+      ports:
+        - port: 8000
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              mailcal-mcp/role: monitoring
+      ports:
+        - port: 9090
+          protocol: TCP
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Provider APIs and an external issuer; never the cluster or private networks.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              mailcal-mcp/role: jwks
+      ports:
+        - port: 9000
+          protocol: TCP

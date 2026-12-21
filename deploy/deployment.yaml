@@ -1,0 +1,95 @@
+# BRD: NFR-DEP-3, NFR-DEP-4, NFR-DEP-5, NFR-DEP-9, NFR-DEP-10 (verified by scripts/ci-deploy.sh)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailcal-mcp
+spec:
+  # One writer of tokens.json (constraint C4): never two pods, even in a rollout.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mailcal-mcp
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mailcal-mcp
+          image: mailcal-mcp
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: LISTEN_ADDR
+              value: ":8000"
+            - name: METRICS_ADDR
+              value: ":9090"
+            - name: STATE_PATH
+              value: /state
+            - name: POLICY_PATH
+              value: /etc/mailcal-mcp/policy.yaml
+            - name: GOMEMLIMIT
+              value: 48MiB
+          envFrom:
+            - configMapRef:
+                name: mailcal-mcp-env
+            # Provider client IDs, secrets and refresh tokens.
+            - secretRef:
+                name: mailcal-mcp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /state
+            - name: policy
+              mountPath: /etc/mailcal-mcp
+              readOnly: true
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: mailcal-mcp-state
+        - name: policy
+          configMap:
+            name: mailcal-mcp-policy

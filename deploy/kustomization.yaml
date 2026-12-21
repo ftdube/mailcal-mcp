@@ -1,0 +1,34 @@
+# BRD: NFR-DEP-7 (verified by scripts/ci-deploy.sh)
+# What an overlay sets is REBUILD.md step 4.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mailcal-mcp
+
+# Selectors are written out in each resource: includeSelectors would also add
+# this label to the NetworkPolicy's JWKS peer, selecting no issuer pod.
+labels:
+  - pairs:
+      app.kubernetes.io/name: mailcal-mcp
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: mailcal-mcp-policy
+    files:
+      - policy.yaml
+  # Placeholders: every overlay replaces these with `behavior: merge`.
+  - name: mailcal-mcp-env
+    literals:
+      - OIDC_ISSUER=https://auth.example.com/application/o/mailcal-mcp/
+      - OIDC_JWKS_URI=https://auth.example.com/application/o/mailcal-mcp/jwks/
+      - MCP_CLIENT_ID=example-client-id
+      - MCP_BASE_URL=https://mail.example.com
+      - ALLOWED_SUBJECTS=example-subject
+      - TZ=UTC

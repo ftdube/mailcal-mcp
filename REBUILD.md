@@ -20,7 +20,14 @@ From an empty cluster and workstation to a working server. Requirements are in [
 1. **OIDC client.** Register a public client for this server alone, with PKCE and the MCP client's redirect URI. Record its client ID as `MCP_CLIENT_ID`.
 2. **Provider apps.** Create the Microsoft and Google registrations above. Publish the Google client to production: in testing status its refresh tokens expire after 7 days (assumption A3), which surfaces as `FR-TOK-10`.
 3. **Refresh tokens.** On a workstation, with `MS_CLIENT_ID` set, run `go run ./cmd/bootstrap-tokens microsoft` and enter the code it shows at the address it names; with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, run `go run ./cmd/bootstrap-tokens google` and open the address it prints in a browser on the same machine (the callback listens on `127.0.0.1` for five minutes). Each prints its refresh token to stdout only; pipe it straight into the Secret, never into a file.
-4. **Deploy.** Include `deploy/` at a pinned commit in the deploying repository, and overlay the hostname, Secret, policy, OIDC settings, image digest and `TZ`.
+4. **Deploy.** Include `deploy/` at a pinned commit in the deploying repository as the base of a kustomize overlay that:
+   - pins the image by digest under `images:` (name `mailcal-mcp`);
+   - merges `OIDC_ISSUER`, `OIDC_JWKS_URI`, `MCP_CLIENT_ID`, `MCP_BASE_URL` (the hostname), `ALLOWED_SUBJECTS` and `TZ` into the `mailcal-mcp-env` generator (`behavior: merge`), replacing every placeholder;
+   - replaces the `mailcal-mcp-policy` generator's `policy.yaml` with the operator's policy (`behavior: replace`);
+   - supplies the `mailcal-mcp` Secret holding the provider client IDs, secret and refresh tokens from step 3;
+   - routes the hostname to the `mailcal-mcp` Service on port 8000 with its own Ingress or route;
+   - labels the ingress controller's namespace `mailcal-mcp/role: ingress`, the monitoring namespace `mailcal-mcp/role: monitoring` and, for an in-cluster issuer, its pods `mailcal-mcp/role: jwks`, patching the NetworkPolicy's JWKS port if it is not 9000;
+   - optionally sets the PVC's `storageClassName`.
 5. **Verify.** `/health` answers `{"status":"ok"}`; an MCP client signs in and lists mail.
 6. **Canary rehearsal** (objective O4; repeat after any change to `SAN`, `RED` or `INJ`). Send yourself a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. It passes when the canary URL receives no request and the item carries the injection flag.
 7. **Cut-over** (objective O6). Disconnect the first-party mail connector and revoke its grant in the Microsoft account's app permissions.

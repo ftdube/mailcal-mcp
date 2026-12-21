@@ -5,6 +5,10 @@
 # a `pass-*` case must pass and a `fail-*` case must fail, so a check that
 # stops catching what it exists for fails CI. Decision fixtures are git
 # histories, so they are built here instead of committed.
+#
+# Usage: test-checks.sh [deploy]
+#   deploy runs only ci-deploy.sh's fixtures, which need kustomize,
+#   kubeconform and yq; the default runs every other check's.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -25,6 +29,16 @@ expect() { # expect pass|fail NAME COMMAND...
 
 case_dirs() { find "$data/$1" -mindepth 1 -maxdepth 1 -type d | sort; }
 want_of() { case $(basename "$1") in pass-*) echo pass ;; fail-*) echo fail ;; *) echo "bad fixture name $1" >&2; exit 2 ;; esac; }
+
+if [ "${1:-}" = deploy ]; then
+  expect pass deploy/base "$here/ci-deploy.sh" "$here/../deploy"
+  for d in $(case_dirs deploy); do
+    expect "$(want_of "$d")" "deploy/$(basename "$d")" "$here/ci-deploy.sh" "$d"
+  done
+  rm -f /tmp/check-out.$$
+  [ $bad -eq 0 ] && echo "$runs deploy check cases behave as expected"
+  exit $bad
+fi
 
 for d in $(case_dirs brd); do
   expect "$(want_of "$d")" "brd/$(basename "$d")" "$here/ci-brd.sh" --root "$d" --issues-file "$d/issues.json"
