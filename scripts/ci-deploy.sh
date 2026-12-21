@@ -63,7 +63,21 @@ defs='
   | (.[] | select(.kind == "Deployment")) as $d
   | $d.spec.template.spec as $p
   | $p.containers as $cs
-  | ($cs[0].env // [] | map({(.name): .value}) | add // {}) as $env'
+  | def cm(n): [$all[] | select(.kind == "ConfigMap" and .metadata.name == n) | .data // {}] | add // {};
+  # The environment as the container receives it: envFrom ConfigMaps (with
+  # their prefix), then env over them. A value this build cannot resolve
+  # (a Secret, a field) is "?", so a check on it fails instead of guessing.
+  ([($cs[0].envFrom // [])[] | select(.configMapRef) | (.prefix // "") as $pre
+      | cm(.configMapRef.name) | with_entries(.key = $pre + .key)] | add // {}) as $fromcm
+  | ($fromcm + ($cs[0].env // [] | map({(.name): (
+      if has("value") then .value
+      elif .valueFrom.configMapKeyRef then (.valueFrom.configMapKeyRef as $r | cm($r.name)[$r.key] // "?")
+      elif has("valueFrom") then "?"
+      else "" end)}) | add // {})) as $env
+  # Empty counts as unset, as the server reads it.
+  | def portof(addr; dflt): (if (addr // "") == "" then dflt else addr end) | sub("^.*:"; "") | tonumber? // null;
+  portof($env.LISTEN_ADDR; ":8000") as $listen
+  | portof($env.METRICS_ADDR; ":9090") as $metricsport'
 
 check NFR-DEP-2 '
   (.[] | select(.kind == "Deployment") | .metadata.namespace) as $ns
@@ -142,8 +156,8 @@ check NFR-DEP-6 '
       (if ($np.podSelector | keys) != ["matchLabels"] or ($np.podSelector.matchLabels | selects | not) then "the NetworkPolicy does not select the pod" else empty end),
       (if (.[] | select(.kind == "Service") | .spec.selector | selects) | not then "the Service does not select the pod" else empty end)),
     (.[] | select(.kind == "Service") | .spec.ports
-      | if length != 1 or .[0].port != $main or ((.[0].targetPort == "http" or .[0].targetPort == $main) | not)
-        then "the Service must expose the main port \($main) alone, got \(map({port, targetPort}))" else empty end)'
+      | if length != 1 or .[0].port != $main or (.[0].protocol // "TCP") != "TCP" or ((.[0].targetPort == "http" or .[0].targetPort == $main) | not)
+        then "the Service must expose the main port \($main) alone over TCP, got \(map({port, targetPort, protocol}))" else empty end)'
 
 check NFR-DEP-7 '
   ([.[] | select(.kind == "ConfigMap") | .metadata.name]) as $cms
@@ -155,7 +169,9 @@ check NFR-DEP-7 '
 check NFR-DEP-8 "$defs"'
   | ($p.volumes // [] | map(select(.persistentVolumeClaim)) | .[0]) as $v
   | ($cs[0].volumeMounts // [] | map(select(.name == $v.name)) | .[0].mountPath) as $mp
-  | (if $mp != ($env.STATE_PATH // "/state") then "state volume is mounted at \($mp), not STATE_PATH" else empty end)'
+  | ($cs[0].volumeMounts // [] | map(select(.name == $v.name)) | .[0].readOnly) as $ro
+  | (if $mp != ($env.STATE_PATH // "/state") then "state volume is mounted at \($mp), not STATE_PATH" else empty end),
+    (if $ro == true then "state volume is mounted read-only" else empty end)'
 check NFR-DEP-8 "$defs"'
   | ($p.volumes // [] | map(select(.persistentVolumeClaim)) | .[0].persistentVolumeClaim.claimName) as $claim
   | [$all[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == $claim)] as $pvc
@@ -171,7 +187,16 @@ check NFR-DEP-9 "$defs"'
     | (if $a["prometheus.io/scrape"] != "true" or $a["prometheus.io/port"] != ($metrics | tostring)
        then "scrape annotations do not name the metrics port" else empty end),
     (if $cs[0].livenessProbe.httpGet.path != "/health" then "no liveness probe on /health" else empty end),
-    (if $cs[0].readinessProbe.httpGet.path != "/health" then "no readiness probe on /health" else empty end)'
+    (if $cs[0].readinessProbe.httpGet.path != "/health" then "no readiness probe on /health" else empty end),
+    ($ports | map(select(.name == "http")) | .[0].containerPort) as $http
+    | (if $env.LISTEN_ADDR == "?" or $env.METRICS_ADDR == "?" then "LISTEN_ADDR or METRICS_ADDR comes from a source the build cannot resolve"
+       elif $listen == null or $http != $listen then "containerPort http is \($http), LISTEN_ADDR port is \($listen)" else empty end),
+      (if $metricsport == null or $metrics != $metricsport then "containerPort metrics is \($metrics), METRICS_ADDR port is \($metricsport)" else empty end),
+      (if $listen != null and $listen == $metricsport then "LISTEN_ADDR and METRICS_ADDR share port \($listen), which the server rejects" else empty end),
+      ($cs[0] | (.livenessProbe, .readinessProbe) | .httpGet.port
+        | select(. != "http" and . != $listen) | "a /health probe targets port \(.), not the main port"),
+      ($all[] | select(.kind == "Service") | .spec.ports[] | select(.targetPort != "http" and .targetPort != $listen)
+        | "Service targetPort \(.targetPort) is not the main port")'
 
 check NFR-DEP-10 "$defs"'
   | if $env.GOMEMLIMIT != "48MiB" then "GOMEMLIMIT is \($env.GOMEMLIMIT), not 48MiB" else empty end'
