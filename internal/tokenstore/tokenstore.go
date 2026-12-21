@@ -244,17 +244,18 @@ func (s *Store) redeem(ctx context.Context, e *entry) (string, error) {
 	// Unmarshal can fill fields before it finds the error.
 	var tr tokenResponse
 	decodeErr := json.Unmarshal(body, &tr)
-	if resp.StatusCode != http.StatusOK {
-		if decodeErr == nil && tr.Error == "invalid_grant" {
-			e.invalid = true
-			s.count(name, "invalid_grant")
-			s.log.Error("refresh token refused; reseed it", "provider", name)
-			if err := s.persist(name, e); err != nil {
-				e.dirty = true
-				s.log.Error("persisting token state failed", "provider", name)
-			}
-			return "", &ExpiredError{Provider: name}
+	// invalid_grant stops the token whatever status carries it.
+	if decodeErr == nil && tr.Error == "invalid_grant" {
+		e.invalid = true
+		s.count(name, "invalid_grant")
+		s.log.Error("refresh token refused; reseed it", "provider", name)
+		if err := s.persist(name, e); err != nil {
+			e.dirty = true
+			s.log.Error("persisting token state failed", "provider", name)
 		}
+		return "", &ExpiredError{Provider: name}
+	}
+	if resp.StatusCode != http.StatusOK {
 		return "", s.failed(name, fmt.Errorf("%s token refresh failed (%d)", name, resp.StatusCode))
 	}
 	if decodeErr != nil {

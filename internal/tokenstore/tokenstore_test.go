@@ -51,6 +51,9 @@ func newIDP(t *testing.T) *idp {
 		case "500":
 			http.Error(w, "CANARY-BODY", http.StatusInternalServerError)
 			return
+		case "invalid_grant-200":
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+			return
 		case "truncated":
 			_, _ = io.WriteString(w, `{"access_token":"partial"`)
 			return
@@ -452,6 +455,21 @@ func TestInvalidGrantStopsRefreshesUntilReseed(t *testing.T) {
 	}
 	if _, err := h.store(h.grant("google", "seed-2")).For("google").Token(ctx); err != nil {
 		t.Errorf("new seed: %v", err)
+	}
+}
+
+func TestInvalidGrantOnSuccessStatusStillStops(t *testing.T) {
+	h := newHarness(t)
+	h.idp.set("invalid_grant-200")
+	src := h.store(h.grant("outlook", "seed")).For("outlook")
+	var expired *ExpiredError
+	for range 2 {
+		if _, err := src.Token(ctx); !errors.As(err, &expired) {
+			t.Fatalf("err %v", err)
+		}
+	}
+	if h.idp.hits.Load() != 1 || h.rec.count("outlook=invalid_grant") != 1 || !h.file(t).Tokens["outlook"].InvalidGrant {
+		t.Errorf("hits %d, counts %v", h.idp.hits.Load(), h.rec.seen)
 	}
 }
 
