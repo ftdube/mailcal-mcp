@@ -130,10 +130,12 @@ func protectedSpans(s string) [][]int {
 
 // bounded is the lookaround RE2 lacks: the rune before and after a candidate
 // must not be a digit (numeric detectors) or a letter or digit (others).
+// Numeric detectors match ASCII digits only, so only an ASCII digit extends
+// their number: another script's digit beside a card number must not hide it.
 func bounded(s string, start, end int, numeric bool) bool {
 	adjacent := func(r rune) bool {
 		if numeric {
-			return unicode.IsDigit(r)
+			return r >= '0' && r <= '9'
 		}
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	}
