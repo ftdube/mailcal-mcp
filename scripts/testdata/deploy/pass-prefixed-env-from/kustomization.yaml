@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mailcal-mcp
+resources:
+  - ../../../../deploy
+configMapGenerator:
+  - name: mailcal-mcp-other
+    literals:
+      - LISTEN_ADDR=:8080
+patches:
+  - target:
+      kind: Deployment
+      name: mailcal-mcp
+    patch: |
+      - op: remove
+        path: /spec/template/spec/containers/0/env/0
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {prefix: OTHER_, configMapRef: {name: mailcal-mcp-other}}

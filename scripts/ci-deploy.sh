@@ -63,10 +63,19 @@ defs='
   | (.[] | select(.kind == "Deployment")) as $d
   | $d.spec.template.spec as $p
   | $p.containers as $cs
-  | ([($cs[0].envFrom // [])[] | .configMapRef.name // empty | . as $n
-      | $all[] | select(.kind == "ConfigMap" and .metadata.name == $n) | .data // {}] | add // {}) as $fromcm
-  | ($fromcm + ($cs[0].env // [] | map({(.name): .value}) | add // {})) as $env
-  | def portof(addr; dflt): (addr // dflt) | sub("^.*:"; "") | tonumber? // null;
+  | def cm(n): [$all[] | select(.kind == "ConfigMap" and .metadata.name == n) | .data // {}] | add // {};
+  # The environment as the container receives it: envFrom ConfigMaps (with
+  # their prefix), then env over them. A value this build cannot resolve
+  # (a Secret, a field) is "?", so a check on it fails instead of guessing.
+  ([($cs[0].envFrom // [])[] | select(.configMapRef) | (.prefix // "") as $pre
+      | cm(.configMapRef.name) | with_entries(.key = $pre + .key)] | add // {}) as $fromcm
+  | ($fromcm + ($cs[0].env // [] | map({(.name): (
+      if has("value") then .value
+      elif .valueFrom.configMapKeyRef then (.valueFrom.configMapKeyRef as $r | cm($r.name)[$r.key] // "?")
+      elif has("valueFrom") then "?"
+      else "" end)}) | add // {})) as $env
+  # Empty counts as unset, as the server reads it.
+  | def portof(addr; dflt): (if (addr // "") == "" then dflt else addr end) | sub("^.*:"; "") | tonumber? // null;
   portof($env.LISTEN_ADDR; ":8000") as $listen
   | portof($env.METRICS_ADDR; ":9090") as $metricsport'
 
@@ -180,8 +189,10 @@ check NFR-DEP-9 "$defs"'
     (if $cs[0].livenessProbe.httpGet.path != "/health" then "no liveness probe on /health" else empty end),
     (if $cs[0].readinessProbe.httpGet.path != "/health" then "no readiness probe on /health" else empty end),
     ($ports | map(select(.name == "http")) | .[0].containerPort) as $http
-    | (if $listen == null or $http != $listen then "containerPort http is \($http), LISTEN_ADDR port is \($listen)" else empty end),
+    | (if $env.LISTEN_ADDR == "?" or $env.METRICS_ADDR == "?" then "LISTEN_ADDR or METRICS_ADDR comes from a source the build cannot resolve"
+       elif $listen == null or $http != $listen then "containerPort http is \($http), LISTEN_ADDR port is \($listen)" else empty end),
       (if $metricsport == null or $metrics != $metricsport then "containerPort metrics is \($metrics), METRICS_ADDR port is \($metricsport)" else empty end),
+      (if $listen != null and $listen == $metricsport then "LISTEN_ADDR and METRICS_ADDR share port \($listen), which the server rejects" else empty end),
       ($cs[0] | (.livenessProbe, .readinessProbe) | .httpGet.port
         | select(. != "http" and . != $listen) | "a /health probe targets port \(.), not the main port"),
       ($all[] | select(.kind == "Service") | .spec.ports[] | select(.targetPort != "http" and .targetPort != $listen)
