@@ -103,6 +103,10 @@ check NFR-DEP-11 "$defs"'
 check NFR-DEP-12 "$defs"'
   | def ports: [(.ports // [])[] | {port, protocol: (.protocol // "TCP")}];
     def role(r): {namespaceSelector: {matchLabels: {"mailcal-mcp/role": r}}};
+    # A policy or Service in another namespace protects or serves nothing here.
+    ($all[] | select((.kind == "NetworkPolicy" or .kind == "Service") and .metadata.name == "'$name'"
+        and .metadata.namespace != $d.metadata.namespace)
+      | "\(.kind) \(.metadata.name) is in \(.metadata.namespace), not the Deployment'"'"'s \($d.metadata.namespace)"),
     # Policies add up: any other one selecting the pod could open what this
     # one closes, so none may.
     ([$all[] | select(.kind == "NetworkPolicy" and .metadata.name != "'$name'"
