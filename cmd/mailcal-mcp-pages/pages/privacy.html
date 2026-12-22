@@ -16,7 +16,7 @@ footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
 <body>
 <h1>Privacy policy</h1>
 
-<p>This policy covers mailcal-mcp as deployed on this site: a self-hosted server that lets one person, its operator, give their own AI assistant read-only access to their own mail and calendar. It has no other users. Nobody but the operator can sign in, and no one else's account can be connected.</p>
+<p>This policy covers mailcal-mcp as deployed on this site: a self-hosted server that lets one person, its operator, give their own AI assistant read-only access to their own mail and calendar. Only the sign-in accounts the operator allows can use it, and it connects one Google account and one Outlook.com account, both the operator's own.</p>
 
 <h2>What it accesses</h2>
 <ul>
@@ -39,7 +39,7 @@ footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
 <p>mailcal-mcp's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h2>Removing access</h2>
-<p>Access ends when the operator revokes it at the provider: for Google, in the Google Account's third-party connections; for Microsoft, in the Microsoft account's app permissions. Revoking there invalidates every token the server holds. Deleting the refresh tokens from the server's storage and configuration, and restarting it, stops this server from using them, but leaves the grant in place until it is revoked at the provider.</p>
+<p>Access ends when the operator revokes it at the provider: for Google, in the Google Account's third-party connections; for Microsoft, in the Microsoft account's app permissions. Revoking there stops the server from obtaining new access at once; an access token it already holds can keep working until it expires, usually within an hour. Deleting the refresh tokens from the server's storage and configuration, and restarting it, stops this server from using them, but leaves the grant in place until it is revoked at the provider.</p>
 
 <h2>Contact</h2>
 <p>This deployment is run by its operator for their own use. Questions about it go to the operator.</p>

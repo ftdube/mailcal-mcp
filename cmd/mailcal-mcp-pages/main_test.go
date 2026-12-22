@@ -76,6 +76,8 @@ func TestPrivacyPolicyStatesWhatGoogleAsks(t *testing.T) {
 		"adheres to the <a href=\"https://developers.google.com/terms/api-services-user-data-policy\">Google API Services User Data Policy</a>, including the Limited Use requirements",
 		"Access ends when the operator revokes it at the provider",
 		"leaves the grant in place until it is revoked at the provider",
+		"usually within an hour",
+		"Only the sign-in accounts the operator allows can use it",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the privacy policy lacks %q", want)
