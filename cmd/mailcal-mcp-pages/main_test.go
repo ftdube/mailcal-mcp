@@ -72,7 +72,8 @@ func TestPrivacyPolicyStatesWhatGoogleAsks(t *testing.T) {
 		"It stores only the OAuth refresh tokens",
 		"not sold, not shared with anyone else",
 		"adheres to the <a href=\"https://developers.google.com/terms/api-services-user-data-policy\">Google API Services User Data Policy</a>, including the Limited Use requirements",
-		"Access ends when the operator revokes it",
+		"Access ends when the operator revokes it at the provider",
+		"leaves the grant in place until it is revoked at the provider",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the privacy policy lacks %q", want)

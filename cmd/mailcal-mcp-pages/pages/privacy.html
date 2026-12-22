@@ -39,7 +39,7 @@ footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
 <p>mailcal-mcp's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h2>Removing access</h2>
-<p>Access ends when the operator revokes it: for Google, in the Google Account's third-party connections; for Microsoft, in the Microsoft account's app permissions. Deleting the stored refresh tokens on the server has the same effect.</p>
+<p>Access ends when the operator revokes it at the provider: for Google, in the Google Account's third-party connections; for Microsoft, in the Microsoft account's app permissions. Revoking there invalidates every token the server holds. Deleting the refresh tokens from the server's storage and configuration, and restarting it, stops this server from using them, but leaves the grant in place until it is revoked at the provider.</p>
 
 <h2>Contact</h2>
 <p>This deployment is run by its operator for their own use. Questions about it go to the operator.</p>

@@ -74,6 +74,12 @@ check NFR-DEP-11 "$defs"'
     (if ($p.initContainers // []) != [] or ($p.ephemeralContainers // []) != [] then "init or ephemeral containers" else empty end),
     (if $cs[0].command != ["/mailcal-mcp-pages"] or ($cs[0].args // []) != [] then "the container does not run /mailcal-mcp-pages alone, got \($cs[0].command) \($cs[0].args)" else empty end),
     (if $p.automountServiceAccountToken != false then "service-account token is mounted" else empty end),
+    # The server'"'"'s image, whatever an overlay pins it to: with the server in
+    # the build, the same reference; alone, the base'"'"'s name.
+    ([$all[] | select(.kind == "Deployment" and .metadata.name == "mailcal-mcp") | .spec.template.spec.containers[0].image] | .[0]) as $server
+    | (if $server != null and $cs[0].image != $server then "the image \($cs[0].image) is not the server'"'"'s \($server)"
+       elif $server == null and ($cs[0].image | test("(^|/)mailcal-mcp([:@]|$)") | not) then "the image \($cs[0].image) is not mailcal-mcp"
+       else empty end),
     (if ($p.volumes // []) != [] or ($cs[0].volumeMounts // []) != [] then "the pod has volumes" else empty end),
     (if ($cs[0].envFrom // []) != [] then "the container takes envFrom" else empty end),
     ($cs[0].env // [] | .[] | select(has("valueFrom")) | "env \(.name) comes from \(.valueFrom | keys)"),
@@ -96,6 +102,12 @@ check NFR-DEP-11 "$defs"'
 check NFR-DEP-12 "$defs"'
   | def ports: [(.ports // [])[] | {port, protocol: (.protocol // "TCP")}];
     def role(r): {namespaceSelector: {matchLabels: {"mailcal-mcp/role": r}}};
+    # Policies add up: any other one selecting the pod could open what this
+    # one closes, so none may.
+    ([$all[] | select(.kind == "NetworkPolicy" and .metadata.name != "'$name'"
+        and (.metadata.namespace // $d.metadata.namespace) == $d.metadata.namespace)
+      | select(.spec.podSelector as $s | ($s.matchExpressions // []) != [] or (($s.matchLabels // {}) | to_entries | all(.value == $pod[.key])))
+      | "NetworkPolicy \(.metadata.name) also selects the pod"] | .[]),
     (if ($np.policyTypes | sort) != ["Egress", "Ingress"] then "policyTypes is not Ingress and Egress" else empty end),
     (if ($np.egress // []) != [] then "egress is allowed: \($np.egress)" else empty end),
     ([($np.ingress // [])[] | {from, ports: ports}]) as $in
@@ -104,8 +116,8 @@ check NFR-DEP-12 "$defs"'
     (($np.ingress // [])[] | .ports[]? | select(has("endPort")) | "port \(.port) widened to a range by endPort \(.endPort)"),
     (if ($np.podSelector | keys) != ["matchLabels"] or ($np.podSelector.matchLabels | selects | not) then "the NetworkPolicy does not select the pod" else empty end),
     (if ($svc.spec.selector | selects) | not then "the Service does not select the pod" else empty end),
-    ($svc.spec.ports | if length != 1 or (.[0].protocol // "TCP") != "TCP" or ((.[0].targetPort == "http" or .[0].targetPort == $http) | not)
-      then "the Service must expose the http port alone over TCP, got \(map({port, targetPort, protocol}))" else empty end)'
+    ($svc.spec.ports | if length != 1 or .[0].port != $http or (.[0].protocol // "TCP") != "TCP" or ((.[0].targetPort == "http" or .[0].targetPort == $http) | not)
+      then "the Service must expose the http port \($http) alone, as port \($http) over TCP, got \(map({port, targetPort, protocol}))" else empty end)'
 
 [ $err -eq 0 ] && echo "$dir: built, valid and within NFR-DEP-11 and NFR-DEP-12"
 exit $err
