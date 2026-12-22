@@ -62,6 +62,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 - Mail from one Outlook.com (personal Microsoft) account and one Gmail account; events from the operator-listed Google calendars of the same Google account.
 - `bootstrap-tokens`, a workstation tool that obtains the refresh tokens.
 - A reference Kubernetes deployment in `deploy/`: a kustomize base the operator consumes and overlays.
+- `mailcal-mcp-pages`, the home page and privacy policy Google's consent screen links to, served by their own Deployment from `deploy/pages/`.
 
 ### 4.2 Out of Scope
 
@@ -87,7 +88,7 @@ This server cannot remove the outbound channels; it shrinks the other two legs:
 
 - **A1.** One operator, one allowed principal in practice; no per-user authorization inside the server.
 - **A2.** The OIDC provider's JWKS endpoint is reachable from inside the cluster at a URL the operator configures; the public issuer URL may not be.
-- **A3.** The Google OAuth client is in production publishing status; in testing status its refresh tokens expire after 7 days, which surfaces as `FR-TOK-10`.
+- **A3.** The Google OAuth client is in production publishing status; in testing status its refresh tokens expire after 7 days, which surfaces as `FR-TOK-10`. Google publishes it only once its brand verification passes, which needs a home page and a privacy policy on a domain the operator has verified (`PAGE`).
 - **C1.** Read-only at every layer, permanently. Any write capability needs a new decision record.
 - **C2.** No work or employer account is ever connected to this server.
 - **C3.** No Google or Microsoft SDK; provider APIs are raw REST.
@@ -130,6 +131,7 @@ Every item flows through one pipeline: **fetch → policy → flag → sanitize 
 |---|---|
 | `cmd/mailcal-mcp` | Wiring, HTTP server, startup validation |
 | `cmd/bootstrap-tokens` | Workstation OAuth flows |
+| `cmd/mailcal-mcp-pages` | The two public pages, in a binary and pod of their own |
 | `internal/auth` | Bearer JWT validation, protected-resource metadata |
 | `internal/config` | Environment parsing and validation |
 | `internal/policy` | Policy file, withholding decisions |
@@ -385,8 +387,8 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 
 | ID | Requirement | Acceptance criterion | Enforced by |
 |---|---|---|---|
-| NFR-BLD-1 | The binary SHALL be built with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w"`. | `go version -m` on the built binary shows `CGO_ENABLED=0` and `-trimpath`. | `Dockerfile`; `build` job |
-| NFR-BLD-2 | The runtime image SHALL be `distroless/static` `nonroot`, run as `65532:65532`, with no shell. | The image's user asserted; no `/bin/sh` in the image. | `Dockerfile`; `build` job |
+| NFR-BLD-1 | Each binary SHALL be built with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w"`. | `go version -m` on each built binary shows `CGO_ENABLED=0` and `-trimpath`. | `Dockerfile`; `build` job |
+| NFR-BLD-2 | The runtime image SHALL be `distroless/static` `nonroot`, run as `65532:65532`, with no shell and no executable but `/mailcal-mcp` and `/mailcal-mcp-pages`. | The image's user asserted; no other ELF file in the image. | `Dockerfile`; `build` job |
 | NFR-BLD-3 | Images SHALL be built for `linux/amd64` and `linux/arm64` by cross-compiling on the build platform, without QEMU. | Both platforms in the manifest; no emulation step in the workflow. | `Dockerfile`; `.github/workflows/ci.yml` (`build`) |
 | NFR-BLD-4 | Images SHALL be pushed only from `main`, tagged `latest` and the commit SHA. | Workflow condition and tags. | `.github/workflows/ci.yml` (`build`) |
 
@@ -406,7 +408,7 @@ Detectors find candidates with RE2, then check boundaries and checksums in code:
 | NFR-CI-9 | `brd`, with the module check of `NFR-SUP-1`, and `decisions` SHALL run on every pull request and push with no path filter; `decisions` with the full history. | Their workflow triggers carry no filter; `decisions` checks out with `fetch-depth: 0`. | `.github/workflows/` |
 | NFR-CI-10 | Files in `decisions/` SHALL only be added, named `YYYY-MM-DD-slug.md`; the one permitted change to an existing file is appending a `Superseded by: <file>` line naming an existing, not-earlier file. | A modification, a deletion, a rename and a bad name each fail; shown failing on purpose. | `scripts/ci-decisions.sh`, `decisions` job |
 | NFR-CI-11 | `secrets` SHALL scan all of history with a digest-pinned gitleaks image, without network access, on every push and pull request. | A fixture repository holding a planted test token fails the scan in the same job. | `.github/workflows/secrets.yml` |
-| NFR-CI-12 | Each check script (`ci-brd.sh`, `ci-modules.sh`, `ci-decisions.sh`, `ci-coverage.sh`, `ci-pins.sh`, `ci-deploy.sh`) SHALL ship bad-fixture tests run in CI, and SHALL fail when it parses nothing to check. | Each bad fixture fails its script; an empty input fails. | `scripts/test-checks.sh`, in the `brd` job, except `ci-deploy.sh`'s fixtures, which run in the `deploy` job where its tools are installed |
+| NFR-CI-12 | Each check script (`ci-brd.sh`, `ci-modules.sh`, `ci-decisions.sh`, `ci-coverage.sh`, `ci-pins.sh`, `ci-deploy.sh`, `ci-deploy-pages.sh`) SHALL ship bad-fixture tests run in CI, and SHALL fail when it parses nothing to check. | Each bad fixture fails its script; an empty input fails. | `scripts/test-checks.sh`, in the `brd` job, except the two deploy checks' fixtures, which run in the `deploy` job where their tools are installed |
 
 ### 9.20 Deployment Base (`DEP`)
 
@@ -424,6 +426,19 @@ These rows hold `deploy/`, the kustomize base an operator consumes and overlays 
 | NFR-DEP-8 | State SHALL live on a `ReadWriteOnce` PersistentVolumeClaim mounted at `STATE_PATH`. | Manifest fields. | `deploy/pvc.yaml` |
 | NFR-DEP-9 | The container SHALL declare the main and metrics ports as `containerPort`s, and the pod SHALL carry Prometheus scrape annotations naming the metrics port, and liveness and readiness probes on `/health`. | Manifest fields. | `deploy/deployment.yaml` |
 | NFR-DEP-10 | The container SHALL set `GOMEMLIMIT` to 48 MiB, so the Go runtime collects garbage harder before it reaches the 64 MiB limit. | Environment variable in the built Deployment. | `deploy/deployment.yaml` |
+| NFR-DEP-11 | `deploy/pages/` SHALL be a self-contained kustomize base of its own Deployment, Service and NetworkPolicy, running the server's image (the same reference as the server's Deployment when both are built together) as `/mailcal-mcp-pages` alone: no Secret, volume, `envFrom` or `valueFrom`, no service-account token, a read-only root filesystem as `65532:65532` with every capability dropped, a memory limit, probes on `/`, `LISTEN_ADDR` binding every interface at its port, and a pod label distinct from the server's, so neither the server's NetworkPolicy nor its Service selects it. | The check passes the base and an overlay holding both bases, and fails a fixture for each breach. | `scripts/ci-deploy-pages.sh`, `deploy` job |
+| NFR-DEP-12 | The pages' NetworkPolicy SHALL allow only ingress to the pages port from the namespace the overlay labels as ingress, and no egress at all, and no other NetworkPolicy SHALL select the pages pod, since policies add up; the policy and the Service SHALL sit in the pages Deployment's namespace; their Service SHALL expose that port alone, as the same port number, over TCP. | Egress of any kind, an open ingress, a second policy selecting the pod, a different Service port, and the policy or the Service in another namespace each fail. | `scripts/ci-deploy-pages.sh`, `deploy` job |
+
+### 9.21 Public Pages (`PAGE`)
+
+Google publishes an OAuth client that reads Gmail only once its consent screen links to a home page and a privacy policy that answer on the operator's verified domain. These rows hold `mailcal-mcp-pages`, which serves them and nothing else, apart from the server ([decision](decisions/2026-12-22-the-consent-pages-are-a-separate-deployment.md)).
+
+| ID | Requirement | Acceptance criterion | Enforced by |
+|---|---|---|---|
+| FR-PAGE-1 | `mailcal-mcp-pages` SHALL serve exactly `/`, a home page describing the deployment and linking to the privacy policy, and `/privacy`, the privacy policy, as fixed HTML embedded at build time, on `GET` and `HEAD`; any other path SHALL return 404 and any other method 405. It SHALL refuse a `LISTEN_ADDR` without a port. | Each page, each method and near-miss paths asserted. | `cmd/mailcal-mcp-pages` test |
+| FR-PAGE-2 | The privacy policy SHALL state the scopes it reads, that no message or event content is stored, cached or logged and only refresh tokens are stored, that data is neither sold nor shared beyond the assistant the operator connects, how to revoke access, and Google's Limited Use statement, and SHALL name no operator. | Each statement asserted in the served page. | `cmd/mailcal-mcp-pages` test |
+| NFR-PAGE-1 | The pages binary SHALL import only a fixed list of standard-library packages and nothing from this module, SHALL open no outbound connection and SHALL log no request. | Imports checked against the list; no HTTP client or dial in the source. | `cmd/mailcal-mcp-pages` test |
+| NFR-PAGE-2 | Every response SHALL carry a `Content-Security-Policy` with `default-src 'none'`, `frame-ancestors 'none'`, `form-action 'none'` and `base-uri 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; the pages SHALL hold no script, image, form, frame or external resource. | Headers on each path, and the page sources, asserted. | `cmd/mailcal-mcp-pages` test |
 
 ## 10. Data Requirements
 
@@ -453,6 +468,7 @@ The mailbox holds other people's personal information, not only the operator's. 
 | `/health` | GET | None | `FR-OBS-1` |
 | `/metrics` | GET | None, on `METRICS_ADDR` only | `FR-OBS-2` |
 | `/.well-known/oauth-protected-resource` | GET | None | `FR-AUTH-6` |
+| `/`, `/privacy` | GET, HEAD | None, served by `mailcal-mcp-pages` on its own Service | `PAGE` |
 
 ### 11.2 MCP Tools
 

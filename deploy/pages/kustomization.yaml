@@ -1,0 +1,19 @@
+# BRD: NFR-DEP-11 (verified by scripts/ci-deploy-pages.sh)
+# The public pages (FR-PAGE-1), a base of their own beside ../: an overlay
+# includes both, and the server's base supplies the Namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mailcal-mcp
+
+# A name of its own, so neither the server's NetworkPolicy nor its Service
+# ever selects this pod.
+labels:
+  - pairs:
+      app.kubernetes.io/name: mailcal-mcp-pages
+    includeTemplates: true
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mailcal-mcp</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1.25rem; color: #1f2328; }
+h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+p.lede { margin-top: 0; color: #59636e; }
+a { color: #0b57d0; }
+footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
+</style>
+</head>
+<body>
+<h1>mailcal-mcp</h1>
+<p class="lede">A private, read-only mail and calendar server for one person's AI assistant.</p>
+
+<p>This site runs mailcal-mcp, a self-hosted server that lets its operator's own AI assistant read the operator's mail and calendar through the Model Context Protocol. It serves its operator: only the sign-in accounts the operator allows can use it, and it connects one Gmail and one Outlook.com mailbox, both the operator's own.</p>
+
+<p>It connects to Gmail, Google Calendar and Outlook.com with read-only permissions. It lists and reads inbox messages and calendar events when the assistant asks, and never sends, drafts, labels, moves, deletes or changes anything.</p>
+
+<p>Before anything reaches the assistant, the server withholds the categories of mail its operator configures, removes hidden content from messages, and redacts the identifiers its operator configures, such as card numbers, phone numbers and street addresses. It stores no message or event content.</p>
+
+<footer><a href="/privacy">Privacy policy</a></footer>
+</body>
+</html>

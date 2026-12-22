@@ -10,10 +10,10 @@ WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY . .
-RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/mailcal-mcp ./cmd/mailcal-mcp
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/ ./cmd/mailcal-mcp ./cmd/mailcal-mcp-pages
 
 # BRD: NFR-BLD-2 (verified by scripts/ci-image.sh)
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
-COPY --from=build /out/mailcal-mcp /mailcal-mcp
+COPY --from=build /out/mailcal-mcp /out/mailcal-mcp-pages /
 USER 65532:65532
 ENTRYPOINT ["/mailcal-mcp"]

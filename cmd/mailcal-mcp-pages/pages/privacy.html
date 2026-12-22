@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · mailcal-mcp</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1.25rem; color: #1f2328; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.15rem; margin-top: 1.75rem; }
+code { font-size: .9em; }
+a { color: #0b57d0; }
+footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
+</style>
+</head>
+<body>
+<h1>Privacy policy</h1>
+
+<p>This policy covers mailcal-mcp as deployed on this site: a self-hosted server that lets one person, its operator, give their own AI assistant read-only access to their own mail and calendar. Only the sign-in accounts the operator allows can use it, and it connects one Google account and one Outlook.com account, both the operator's own.</p>
+
+<h2>What it accesses</h2>
+<ul>
+<li><strong>Gmail</strong>, with the read-only scope <code>gmail.readonly</code>: messages in the inbox, when the assistant lists or reads them.</li>
+<li><strong>Google Calendar</strong>, with the read-only scope <code>calendar.events.readonly</code>: events in the calendars the operator lists.</li>
+<li><strong>Outlook.com</strong>, with the read-only permission <code>Mail.Read</code>: messages in the inbox.</li>
+</ul>
+<p>It cannot send, draft, label, move, delete or change mail or events. It reads only when the operator's assistant asks.</p>
+
+<h2>How it uses that data</h2>
+<p>It uses the data only to answer the operator's own requests through their assistant. Before returning a message or event, it withholds the categories the operator configures, removes hidden content, and redacts the identifiers the operator configures, such as card numbers, phone numbers and street addresses. Which identifiers are redacted, and which categories are withheld, depend on that configuration. What remains goes to the AI assistant the operator connected, where that assistant provider's own terms apply.</p>
+
+<h2>What it stores</h2>
+<p>It stores no message or event content: nothing is written to disk, kept in a cache or written to its logs. It stores only the OAuth refresh tokens that keep its access working, on the operator's own server. Its metrics are counts, such as how many calls were made, and hold no content.</p>
+
+<h2>Sharing</h2>
+<p>Data is not sold, not shared with anyone else, not used for advertising, and not used by this server to train any model. It is passed only to the assistant the operator chose to connect, to answer the operator's request.</p>
+
+<h2>Google user data</h2>
+<p>mailcal-mcp's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>Removing access</h2>
+<p>Access ends when the operator revokes it at the provider: for Google, in the Google Account's third-party connections; for Microsoft, in the Microsoft account's app permissions. Revoking there stops the server from obtaining new access at once; an access token it already holds can keep working until it expires, usually within an hour. Deleting the refresh tokens from the server's storage and configuration, and restarting it, stops this server from using them, but leaves the grant in place until it is revoked at the provider.</p>
+
+<h2>Contact</h2>
+<p>This deployment is run by its operator for their own use. Questions about it go to the operator.</p>
+
+<footer><a href="/">Home</a></footer>
+</body>
+</html>
