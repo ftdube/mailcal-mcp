@@ -1,0 +1,13 @@
+# BRD: NFR-DEP-12 (verified by scripts/ci-deploy-pages.sh)
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailcal-mcp-pages
+spec:
+  selector:
+    app.kubernetes.io/name: mailcal-mcp-pages
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

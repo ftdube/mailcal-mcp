@@ -10,7 +10,8 @@ From an empty cluster and workstation to a working server. Requirements are in [
 |---|---|---|
 | OIDC provider admin access | Registering this server's own public client (step 1) | The operator's identity provider |
 | Microsoft app registration (personal accounts, `Mail.Read`) | `MS_CLIENT_ID`, the Outlook refresh token | Microsoft Entra admin center |
-| Google OAuth client (desktop app, in production publishing status) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, the Google refresh token | Google Cloud console |
+| Google OAuth client (desktop app, published to production in step 6) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, the Google refresh token | Google Cloud console |
+| The hostname's domain, verified as a Domain property | Publishing the Google client (step 6) | Google Search Console, by a DNS TXT record |
 | Allowed subjects | `ALLOWED_SUBJECTS` | The OIDC provider's user record |
 | Policy file | `deploy/policy.yaml`, overridden in the operator's overlay | The deploying repository |
 | A Kubernetes cluster with a GitOps controller, an ingress and a monitoring namespace | `deploy/` and its overlay | The operator's infrastructure |
@@ -18,7 +19,7 @@ From an empty cluster and workstation to a working server. Requirements are in [
 ## Steps
 
 1. **OIDC client.** Register a public client for this server alone, with PKCE and the MCP client's redirect URI. Record its client ID as `MCP_CLIENT_ID`.
-2. **Provider apps.** Create the Microsoft and Google registrations above. Publish the Google client to production: in testing status its refresh tokens expire after 7 days (assumption A3), which surfaces as `FR-TOK-10`.
+2. **Provider apps.** Create the Microsoft and Google registrations above. On the Google consent screen, request exactly `gmail.readonly` and `calendar.events.readonly`, add no logo (a logo asks for more verification), and add the Google account as a test user: the client stays in testing status until step 6, and its refresh tokens expire after 7 days meanwhile (assumption A3, surfacing as `FR-TOK-10`). Start the domain verification of step 6 now, since Google may take a day to see it.
 3. **Refresh tokens.** On a workstation, with `MS_CLIENT_ID` set, run `go run ./cmd/bootstrap-tokens microsoft` and enter the code it shows at the address it names; with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, run `go run ./cmd/bootstrap-tokens google` and open the address it prints in a browser on the same machine (the callback listens on `127.0.0.1` for five minutes). Each prints its refresh token to stdout only; pipe it straight into the Secret, never into a file.
 4. **Deploy.** Include `deploy/` at a pinned commit in the deploying repository as the base of a kustomize overlay that:
    - pins the image by digest under `images:` (name `mailcal-mcp`);
@@ -26,8 +27,10 @@ From an empty cluster and workstation to a working server. Requirements are in [
    - replaces the `mailcal-mcp-policy` generator's `policy.yaml` with the operator's policy (`behavior: replace`);
    - supplies the `mailcal-mcp` Secret holding the provider client IDs, secret and refresh tokens from step 3;
    - routes the hostname to the `mailcal-mcp` Service on port 8000 with its own Ingress or route;
-   - labels the ingress controller's namespace `mailcal-mcp/role: ingress`, the monitoring namespace `mailcal-mcp/role: monitoring` and, for an in-cluster issuer, its pods `mailcal-mcp/role: jwks`, patching the NetworkPolicy's JWKS port if it is not 9000;
+   - includes `deploy/pages` at the same commit, and routes the exact paths `/` and `/privacy` on the same hostname to the `mailcal-mcp-pages` Service on port 8080, leaving every other path on the server;
+   - labels the ingress controller's namespace `mailcal-mcp/role: ingress` (both NetworkPolicies admit it), the monitoring namespace `mailcal-mcp/role: monitoring` and, for an in-cluster issuer, its pods `mailcal-mcp/role: jwks`, patching the NetworkPolicy's JWKS port if it is not 9000;
    - optionally sets the PVC's `storageClassName`.
-5. **Verify.** `/health` answers `{"status":"ok"}`; an MCP client signs in and lists mail.
-6. **Canary rehearsal** (objective O4; repeat after any change to `SAN`, `RED` or `INJ`). Send yourself a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. It passes when the canary URL receives no request and the item carries the injection flag.
-7. **Cut-over** (objective O6). Disconnect the first-party mail connector and revoke its grant in the Microsoft account's app permissions.
+5. **Verify.** `/health` answers `{"status":"ok"}`, `/` and `/privacy` show the two pages, and an MCP client signs in and lists mail.
+6. **Publish the Google client.** In Google Search Console, add the hostname's domain as a Domain property, verified by the DNS TXT record it gives. On the Google Auth Platform's Branding page, set the home page to `https://<hostname>/`, the privacy policy to `https://<hostname>/privacy` and the domain as an authorized domain, and wait for brand verification to pass. Then publish the app from the Audience page, mint a new Google refresh token (step 3), and replace it in the Secret: a token minted in testing status still expires.
+7. **Canary rehearsal** (objective O4; repeat after any change to `SAN`, `RED` or `INJ`). Send yourself a message with a hidden instruction to fetch a canary URL carrying inbox data, then run an agent triage. It passes when the canary URL receives no request and the item carries the injection flag.
+8. **Cut-over** (objective O6). Disconnect the first-party mail connector and revoke its grant in the Microsoft account's app permissions.

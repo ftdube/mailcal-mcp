@@ -7,8 +7,8 @@
 # histories, so they are built here instead of committed.
 #
 # Usage: test-checks.sh [deploy]
-#   deploy runs only ci-deploy.sh's fixtures, which need kustomize,
-#   kubeconform and yq; the default runs every other check's.
+#   deploy runs only ci-deploy.sh's and ci-deploy-pages.sh's fixtures, which
+#   need kustomize, kubeconform and yq; the default runs every other check's.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,6 +34,10 @@ if [ "${1:-}" = deploy ]; then
   expect pass deploy/base "$here/ci-deploy.sh" "$here/../deploy"
   for d in $(case_dirs deploy); do
     expect "$(want_of "$d")" "deploy/$(basename "$d")" "$here/ci-deploy.sh" "$d"
+  done
+  expect pass deploy-pages/base "$here/ci-deploy-pages.sh" "$here/../deploy/pages"
+  for d in $(case_dirs deploy-pages); do
+    expect "$(want_of "$d")" "deploy-pages/$(basename "$d")" "$here/ci-deploy-pages.sh" "$d"
   done
   rm -f /tmp/check-out.$$
   [ $bad -eq 0 ] && echo "$runs deploy check cases behave as expected"

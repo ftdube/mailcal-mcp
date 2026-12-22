@@ -42,8 +42,10 @@ jobs:
             deploy:
               - "deploy/**"
               - "scripts/ci-deploy.sh"
+              - "scripts/ci-deploy-pages.sh"
               - "scripts/test-checks.sh"
               - "scripts/testdata/deploy/**"
+              - "scripts/testdata/deploy-pages/**"
               - ".github/workflows/ci.yml"
       # setup-go's go-version-file reads the `go` line, not `toolchain`.
       - id: go
@@ -251,6 +253,7 @@ jobs:
           go install "github.com/yannh/kubeconform/cmd/kubeconform@${KUBECONFORM_VERSION}"
           go install "github.com/mikefarah/yq/v4@${YQ_VERSION}"
       - run: scripts/ci-deploy.sh deploy
+      - run: scripts/ci-deploy-pages.sh deploy/pages
       # BRD: NFR-CI-12
       - run: scripts/test-checks.sh deploy
 
