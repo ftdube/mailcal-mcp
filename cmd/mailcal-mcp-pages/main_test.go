@@ -68,6 +68,8 @@ func TestPrivacyPolicyStatesWhatGoogleAsks(t *testing.T) {
 	page := serve(t, http.MethodGet, "/privacy").Body
 	for _, want := range []string{
 		"gmail.readonly", "calendar.events.readonly", "Mail.Read",
+		"redacts the identifiers the operator configures",
+		"depend on that configuration",
 		"It stores no message or event content",
 		"It stores only the OAuth refresh tokens",
 		"not sold, not shared with anyone else",

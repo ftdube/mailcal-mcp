@@ -27,7 +27,7 @@ footer { margin-top: 2.5rem; font-size: .9rem; color: #59636e; }
 <p>It cannot send, draft, label, move, delete or change mail or events. It reads only when the operator's assistant asks.</p>
 
 <h2>How it uses that data</h2>
-<p>It uses the data only to answer the operator's own requests through their assistant. Before returning a message or event, it withholds the categories the operator configures, removes hidden content and redacts identifiers such as card numbers, phone numbers and addresses. What remains goes to the AI assistant the operator connected, where that assistant provider's own terms apply.</p>
+<p>It uses the data only to answer the operator's own requests through their assistant. Before returning a message or event, it withholds the categories the operator configures, removes hidden content, and redacts the identifiers the operator configures, such as card numbers, phone numbers and street addresses. Which identifiers are redacted, and which categories are withheld, depend on that configuration. What remains goes to the AI assistant the operator connected, where that assistant provider's own terms apply.</p>
 
 <h2>What it stores</h2>
 <p>It stores no message or event content: nothing is written to disk, kept in a cache or written to its logs. It stores only the OAuth refresh tokens that keep its access working, on the operator's own server. Its metrics are counts, such as how many calls were made, and hold no content.</p>
