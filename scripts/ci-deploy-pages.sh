@@ -92,8 +92,9 @@ check NFR-DEP-11 "$defs"'
     (if $p.hostNetwork == true or $p.hostPID == true or $p.hostIPC == true then "host namespaces shared" else empty end),
     (if ($cs[0].resources.limits.memory // null) == null then "no memory limit" else empty end),
     (($cs[0].env // [] | map({(.name): .value}) | add // {}).LISTEN_ADDR // ":8080") as $addr
-    | (if ($addr | test("^[^:]*:[0-9]+$") | not) or ($addr | sub("^.*:"; "") | tonumber) != $http
-       then "LISTEN_ADDR \($addr) does not name containerPort http \($http)" else empty end),
+    # Every interface: the Service and the probes reach the pod by its IP.
+    | (if ($addr | test("^(0\\.0\\.0\\.0|\\[::\\])?:[0-9]+$") | not) or ($addr | sub("^.*:"; "") | tonumber) != $http
+       then "LISTEN_ADDR \($addr) is not every interface at containerPort http \($http)" else empty end),
     ($cs[0] | (.livenessProbe, .readinessProbe) | select(.httpGet.path != "/" or (.httpGet.port != "http" and .httpGet.port != $http))
       | "a probe is not on / at the http port"),
     (if $pod["app.kubernetes.io/name"] == "mailcal-mcp" then "the pod carries the server'"'"'s name label, so its NetworkPolicy and Service would select it" else empty end)'
