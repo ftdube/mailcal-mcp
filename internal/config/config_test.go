@@ -93,6 +93,7 @@ func TestRequiredAndInvalidVariables(t *testing.T) {
 		{"METRICS_ADDR", ":8000"},
 		{"LISTEN_ADDR", "8000"},
 		{"LISTEN_ADDR", ":0"},
+		{"LISTEN_ADDR", ":+8000"},
 		{"METRICS_ADDR", "host:http"},
 		{"STATE_PATH", "/nonexistent/state"},
 		{"POLICY_PATH", "/nonexistent/policy.yaml"},

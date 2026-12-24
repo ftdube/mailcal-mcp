@@ -307,8 +307,9 @@ func port(addr string) (int, error) {
 	if err != nil {
 		return 0, errors.New("not host:port")
 	}
+	// Atoi and the listener both take a sign; the deploy check does not.
 	n, err := strconv.Atoi(p)
-	if err != nil || n < 1 || n > 65535 {
+	if err != nil || strings.TrimLeft(p, "0123456789") != "" || n < 1 || n > 65535 {
 		return 0, errors.New("port must be 1–65535")
 	}
 	return n, nil
