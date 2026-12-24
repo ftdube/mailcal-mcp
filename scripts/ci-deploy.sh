@@ -64,18 +64,23 @@ defs='
   | $d.spec.template.spec as $p
   | $p.containers as $cs
   | def cm(n): [$all[] | select(.kind == "ConfigMap" and .metadata.name == n) | .data // {}] | add // {};
-  # The environment as the container receives it: envFrom ConfigMaps (with
-  # their prefix), then env over them. A value this build cannot resolve
-  # (a Secret, a field) is "?", so a check on it fails instead of guessing.
-  ([($cs[0].envFrom // [])[] | select(.configMapRef) | (.prefix // "") as $pre
-      | cm(.configMapRef.name) | with_entries(.key = $pre + .key)] | add // {}) as $fromcm
-  | ($fromcm + ($cs[0].env // [] | map({(.name): (
+  # The environment as the container receives it: envFrom in order, the
+  # last source winning, then env over them. A value this build cannot
+  # resolve (a Secret, a field) is "?", so a check on it fails instead of
+  # guessing; a Secret may hold either address under its prefix.
+  (reduce ($cs[0].envFrom // [])[] as $s ({}; ($s.prefix // "") as $pre
+      | if $s.configMapRef then . + (cm($s.configMapRef.name) | with_entries(.key = $pre + .key))
+        elif $s.secretRef then . + ([("LISTEN_ADDR", "METRICS_ADDR") | select(startswith($pre)) | {(.): "?"}] | add // {})
+        else . end)) as $fromsrc
+  | ($fromsrc + ($cs[0].env // [] | map({(.name): (
       if has("value") then .value
       elif .valueFrom.configMapKeyRef then (.valueFrom.configMapKeyRef as $r | cm($r.name)[$r.key] // "?")
       elif has("valueFrom") then "?"
       else "" end)}) | add // {})) as $env
-  # Empty counts as unset, as the server reads it.
-  | def portof(addr; dflt): (if (addr // "") == "" then dflt else addr end) | sub("^.*:"; "") | tonumber? // null;
+  # Empty counts as unset, as the server reads it; otherwise host:port, the
+  # host optional, as net.SplitHostPort reads it, or null.
+  | def portof(addr; dflt): (if (addr // "") == "" then dflt else addr end)
+      | (capture("^(\\[[^\\[\\]]*\\]|[^\\[\\]:]*):(?<p>[0-9]+)$").p | tonumber | select(. >= 1 and . <= 65535)) // null;
   portof($env.LISTEN_ADDR; ":8000") as $listen
   | portof($env.METRICS_ADDR; ":9090") as $metricsport'
 
@@ -189,9 +194,12 @@ check NFR-DEP-9 "$defs"'
     (if $cs[0].livenessProbe.httpGet.path != "/health" then "no liveness probe on /health" else empty end),
     (if $cs[0].readinessProbe.httpGet.path != "/health" then "no readiness probe on /health" else empty end),
     ($ports | map(select(.name == "http")) | .[0].containerPort) as $http
-    | (if $env.LISTEN_ADDR == "?" or $env.METRICS_ADDR == "?" then "LISTEN_ADDR or METRICS_ADDR comes from a source the build cannot resolve"
-       elif $listen == null or $http != $listen then "containerPort http is \($http), LISTEN_ADDR port is \($listen)" else empty end),
-      (if $metricsport == null or $metrics != $metricsport then "containerPort metrics is \($metrics), METRICS_ADDR port is \($metricsport)" else empty end),
+    | (if $env.LISTEN_ADDR == "?" or $env.METRICS_ADDR == "?" then "LISTEN_ADDR or METRICS_ADDR may come from a source the build cannot read, such as a Secret"
+       elif $listen == null then "LISTEN_ADDR is not host:port"
+       elif $http != $listen then "containerPort http is \($http), LISTEN_ADDR port is \($listen)" else empty end),
+      (if $env.METRICS_ADDR == "?" then empty
+       elif $metricsport == null then "METRICS_ADDR is not host:port"
+       elif $metrics != $metricsport then "containerPort metrics is \($metrics), METRICS_ADDR port is \($metricsport)" else empty end),
       (if $listen != null and $listen == $metricsport then "LISTEN_ADDR and METRICS_ADDR share port \($listen), which the server rejects" else empty end),
       ($cs[0] | (.livenessProbe, .readinessProbe) | .httpGet.port
         | select(. != "http" and . != $listen) | "a /health probe targets port \(.), not the main port"),
