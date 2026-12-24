@@ -17,3 +17,10 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/envFrom/-
         value: {prefix: OTHER_, configMapRef: {name: mailcal-mcp-other}}
+      # A prefixed Secret cannot set LISTEN_ADDR either.
+      - op: test
+        path: /spec/template/spec/containers/0/envFrom/1/secretRef/name
+        value: mailcal-mcp
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/1/prefix
+        value: SECRET_
