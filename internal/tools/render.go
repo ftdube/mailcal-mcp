@@ -36,8 +36,7 @@ func (s *Server) item(c *Call, header string) *item {
 	return &item{s: s, c: c, header: header}
 }
 
-// short adds a one-line field: subject, display name, snippet, title or
-// location.
+// short adds a one-line field: subject, display name, title or location.
 func (it *item) short(label, raw string) {
 	it.add(label, sanitize.Field(raw), 0)
 }

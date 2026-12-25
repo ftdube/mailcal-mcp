@@ -83,7 +83,7 @@ func newFake(t *testing.T) (*fake, *Client) {
 func (f *fake) add(id string, received time.Time, labels ...string) {
 	f.list = append(f.list, id)
 	f.msgs[id] = map[string]any{
-		"id": id, "labelIds": labels, "snippet": "it&#39;s " + id, "internalDate": strconv.FormatInt(received.UnixMilli(), 10),
+		"id": id, "labelIds": labels, "internalDate": strconv.FormatInt(received.UnixMilli(), 10),
 		"payload": map[string]any{
 			"mimeType": "multipart/mixed",
 			"headers": []map[string]string{
@@ -184,7 +184,7 @@ func TestListQueryAndFilters(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	m := got[1]
-	if m.FromName != "Renée" || m.FromAddress != "renee@Sender.Example" || m.Subject != "café new" || m.Snippet != "it's new" || !m.Unread || m.Attachments != 2 {
+	if m.FromName != "Renée" || m.FromAddress != "renee@Sender.Example" || m.Subject != "café new" || !m.Unread || m.Attachments != 2 {
 		t.Errorf("message %+v", m)
 	}
 	if got, _ := c.List(context.Background(), provider.ListQuery{Since: now.Add(-7 * 24 * time.Hour), Days: 7, Max: 5, UnreadOnly: true}); len(got) != 1 || got[0].ID != "new" {
@@ -305,7 +305,7 @@ func TestDeepAttachmentsCounted(t *testing.T) {
 	if m, err := c.Get(context.Background(), "x"); err != nil || m.Attachments != 1 {
 		t.Errorf("%+v %v", m, err)
 	}
-	if strings.Count(listFields, "parts(") != partDepth || strings.Contains(listFields, "body") || strings.Contains(listFields, "data") {
+	if strings.Count(listFields, "parts(") != partDepth || strings.Contains(listFields, "body") || strings.Contains(listFields, "data") || strings.Contains(listFields, "snippet") {
 		t.Errorf("fields %s", listFields)
 	}
 }

@@ -18,7 +18,7 @@ var definitions = []definition{
 	{
 		name:        "list_mail",
 		title:       "List mail",
-		description: "List inbox messages from the last days, newest first, across the configured accounts. Each item shows an id for read_mail, the time, the sender's name and domain, subject, snippet, unread state and attachment count. Messages withheld by policy appear only as counts per category.",
+		description: "List inbox messages from the last days, newest first, across the configured accounts. Each item shows an id for read_mail, the time, the sender's name and domain, subject, unread state and attachment count. Messages withheld by policy appear only as counts per category.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{
 "account":{"type":"string","description":"all (default), outlook or gmail"},
 "days":{"type":"integer","description":"How many days back to look (default 7)"},

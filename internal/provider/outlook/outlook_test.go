@@ -32,7 +32,7 @@ type graph struct {
 
 func msg(id, folder string, received time.Time, read bool) map[string]any {
 	return map[string]any{
-		"id": id, "receivedDateTime": received.Format(time.RFC3339), "subject": "s-" + id, "bodyPreview": "p", "isRead": read,
+		"id": id, "receivedDateTime": received.Format(time.RFC3339), "subject": "s-" + id, "isRead": read,
 		"parentFolderId": folder, "from": map[string]any{"emailAddress": map[string]string{"name": "N", "address": "a@Sender.Example"}},
 		"toRecipients": []any{map[string]any{"emailAddress": map[string]string{"address": "me@example.com"}}},
 		"attachments":  []any{map[string]string{"id": "x"}, map[string]string{"id": "y"}},
@@ -116,14 +116,14 @@ func TestListShapes(t *testing.T) {
 	r := g.last()
 	q := r.URL.Query()
 	if r.URL.Path != "/me/mailFolders/inbox/messages" || q.Get("$filter") != "receivedDateTime ge 2026-12-12T12:00:00Z" ||
-		q.Get("$orderby") != "receivedDateTime desc" || q.Get("$top") != "25" || q.Has("$search") {
+		q.Get("$orderby") != "receivedDateTime desc" || q.Get("$top") != "25" || q.Has("$search") || strings.Contains(q.Get("$select"), "bodyPreview") {
 		t.Errorf("no-query request %s", r.URL)
 	}
 	if len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" {
 		t.Fatalf("got %+v", got)
 	}
 	m := got[0]
-	if m.FromName != "N" || m.FromAddress != "a@Sender.Example" || m.Subject != "s-b" || m.Snippet != "p" || !m.Unread || m.Attachments != 2 || m.Body != "" {
+	if m.FromName != "N" || m.FromAddress != "a@Sender.Example" || m.Subject != "s-b" || !m.Unread || m.Attachments != 2 || m.Body != "" {
 		t.Errorf("message %+v", m)
 	}
 

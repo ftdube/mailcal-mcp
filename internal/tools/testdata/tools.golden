@@ -29,7 +29,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List inbox messages from the last days, newest first, across the configured accounts. Each item shows an id for read_mail, the time, the sender's name and domain, subject, snippet, unread state and attachment count. Messages withheld by policy appear only as counts per category.",
+    "description": "List inbox messages from the last days, newest first, across the configured accounts. Each item shows an id for read_mail, the time, the sender's name and domain, subject, unread state and attachment count. Messages withheld by policy appear only as counts per category.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
