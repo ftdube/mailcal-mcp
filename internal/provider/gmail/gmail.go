@@ -278,21 +278,25 @@ func decodeBody(p *part) string {
 	if err != nil {
 		return ""
 	}
-	// Non-ASCII that is valid UTF-8 is read as UTF-8 whatever the part declares:
-	// Outlook.com mail read through Gmail has held UTF-8 under a Latin-1
-	// label. Latin-1 accents are almost never valid UTF-8, and 7-bit charsets
-	// such as ISO-2022-JP have no non-ASCII bytes, so both still decode below.
-	if utf8.Valid(raw) && slices.ContainsFunc(raw, func(b byte) bool { return b >= utf8.RuneSelf }) {
-		return string(raw)
-	}
 	charset := "utf-8"
 	if _, params, err := mime.ParseMediaType(p.header("Content-Type")); err == nil && params["charset"] != "" {
 		charset = params["charset"]
 	}
-	if enc, err := htmlindex.Get(charset); err == nil {
-		if s, err := enc.NewDecoder().Bytes(raw); err == nil {
-			return strings.ToValidUTF8(string(s), "�")
-		}
+	enc, err := htmlindex.Get(charset)
+	if err != nil {
+		return strings.ToValidUTF8(string(raw), "�")
+	}
+	// Outlook.com mail read through Gmail has held UTF-8 under a Latin-1
+	// label, so under a label that maps to windows-1252 (ISO-8859-1, US-ASCII
+	// and windows-1252 itself) non-ASCII that is valid UTF-8 is read as UTF-8.
+	// Accepted cost: Latin-1 text that happens to be valid UTF-8, such as "Ã©",
+	// reads as "é"; real Latin-1 accents are almost never valid UTF-8.
+	if name, _ := htmlindex.Name(enc); name == "windows-1252" && utf8.Valid(raw) &&
+		slices.ContainsFunc(raw, func(b byte) bool { return b >= utf8.RuneSelf }) {
+		return string(raw)
+	}
+	if s, err := enc.NewDecoder().Bytes(raw); err == nil {
+		return strings.ToValidUTF8(string(s), "�")
 	}
 	return strings.ToValidUTF8(string(raw), "�")
 }

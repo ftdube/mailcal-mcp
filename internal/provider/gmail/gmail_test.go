@@ -224,12 +224,14 @@ func TestBodyDecoding(t *testing.T) {
 				map[string]any{"mimeType": "text/html", "filename": "attached.html", "body": map[string]string{"data": b64("<p>attachment</p>")}},
 			},
 		}, "<p>café</p>", true},
-		"plain only, unpadded":        {map[string]any{"mimeType": "text/plain", "body": map[string]string{"data": base64.RawURLEncoding.EncodeToString([]byte("héllo?>"))}}, "héllo?>", false},
-		"utf-8 under a latin-1 label": {map[string]any{"mimeType": "text/html", "headers": []map[string]string{{"name": "Content-Type", "value": `text/html; charset="iso-8859-1"`}}, "body": map[string]string{"data": b64("<p>récapitulatif</p>")}}, "<p>récapitulatif</p>", true},
-		"7-bit charset":               {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=iso-2022-jp"}}, "body": map[string]string{"data": b64("\x1b$B$3$s\x1b(B")}}, "こん", false},
-		"unknown charset":             {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=x-nothing"}}, "body": map[string]string{"data": b64("ok\xff")}}, "ok�", false},
-		"bad base64":                  {map[string]any{"mimeType": "text/plain", "body": map[string]string{"data": "!!"}}, "", false},
-		"no body":                     {map[string]any{"mimeType": "multipart/mixed"}, "", false},
+		"plain only, unpadded":                       {map[string]any{"mimeType": "text/plain", "body": map[string]string{"data": base64.RawURLEncoding.EncodeToString([]byte("héllo?>"))}}, "héllo?>", false},
+		"utf-8 under a latin-1 label":                {map[string]any{"mimeType": "text/html", "headers": []map[string]string{{"name": "Content-Type", "value": `text/html; charset="iso-8859-1"`}}, "body": map[string]string{"data": b64("<p>récapitulatif</p>")}}, "<p>récapitulatif</p>", true},
+		"latin-1 that is valid utf-8, accepted cost": {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}}, "body": map[string]string{"data": b64("\xc3\xa9")}}, "é", false},
+		"other label honoured though valid utf-8":    {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=iso-8859-15"}}, "body": map[string]string{"data": b64("\xc3\xa4")}}, "Ã€", false},
+		"7-bit charset":                              {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=iso-2022-jp"}}, "body": map[string]string{"data": b64("\x1b$B$3$s\x1b(B")}}, "こん", false},
+		"unknown charset":                            {map[string]any{"mimeType": "text/plain", "headers": []map[string]string{{"name": "Content-Type", "value": "text/plain; charset=x-nothing"}}, "body": map[string]string{"data": b64("ok\xff")}}, "ok�", false},
+		"bad base64":                                 {map[string]any{"mimeType": "text/plain", "body": map[string]string{"data": "!!"}}, "", false},
+		"no body":                                    {map[string]any{"mimeType": "multipart/mixed"}, "", false},
 	} {
 		f, c := newFake(t)
 		f.msgs["x"] = message(tc.payload)
