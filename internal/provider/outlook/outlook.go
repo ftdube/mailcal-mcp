@@ -31,7 +31,7 @@ func Grant(clientID, seed string) tokenstore.Grant {
 	return tokenstore.Grant{Name: Name, TokenURL: TokenURL, ClientID: clientID, Scope: Scope, Seed: seed}
 }
 
-const fields = "id,receivedDateTime,from,subject,bodyPreview,isRead,parentFolderId"
+const fields = "id,receivedDateTime,from,subject,isRead,parentFolderId"
 
 // Client lists and reads the inbox.
 type Client struct {
@@ -54,7 +54,6 @@ type graphMessage struct {
 		} `json:"emailAddress"`
 	} `json:"from"`
 	Subject        string `json:"subject"`
-	BodyPreview    string `json:"bodyPreview"`
 	IsRead         bool   `json:"isRead"`
 	ParentFolderID string `json:"parentFolderId"`
 	Body           struct {
@@ -73,7 +72,6 @@ func (m *graphMessage) message() provider.Message {
 		FromName:    m.From.EmailAddress.Name,
 		FromAddress: m.From.EmailAddress.Address,
 		Subject:     m.Subject,
-		Snippet:     m.BodyPreview,
 		Unread:      !m.IsRead,
 		Attachments: len(m.Attachments),
 	}

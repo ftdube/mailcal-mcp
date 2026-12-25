@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"html"
 	"io"
 	"mime"
 	"net/http"
@@ -56,7 +55,7 @@ var listFields = func() string {
 	for range partDepth {
 		parts = "mimeType,filename,parts(" + parts + ")"
 	}
-	return "id,labelIds,snippet,internalDate,payload(headers," + parts + ")"
+	return "id,labelIds,internalDate,payload(headers," + parts + ")"
 }()
 
 // Client lists and reads the inbox.
@@ -95,7 +94,6 @@ func (p *part) header(name string) string {
 type gmailMessage struct {
 	ID           string   `json:"id"`
 	LabelIDs     []string `json:"labelIds"`
-	Snippet      string   `json:"snippet"`
 	InternalDate string   `json:"internalDate"`
 	Payload      part     `json:"payload"`
 }
@@ -137,7 +135,6 @@ func (m *gmailMessage) message() provider.Message {
 		ID:          m.ID,
 		Received:    m.received(),
 		Subject:     decodeHeader(m.Payload.header("Subject")),
-		Snippet:     html.UnescapeString(m.Snippet),
 		Unread:      m.has("UNREAD"),
 		Attachments: attachments(&m.Payload, 0),
 	}

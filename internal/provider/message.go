@@ -17,7 +17,6 @@ type Message struct {
 	FromName    string
 	FromAddress string
 	Subject     string
-	Snippet     string
 	Unread      bool
 	Attachments int
 	Body        string // filled by a single-message read only

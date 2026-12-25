@@ -156,7 +156,6 @@ func (s *Server) listMail(ctx context.Context, raw json.RawMessage, c *Call) (st
 	}
 	for _, l := range readable {
 		it := s.messageItem(c, l.account, &l.msg)
-		it.short("Snippet", l.msg.Snippet)
 		blocks = append(blocks, it.String())
 	}
 	c.Returned = len(readable)
@@ -217,8 +216,8 @@ func (s *Server) parseID(full string) (account, id string, err error) {
 	return account, id, nil
 }
 
-// messageItem starts a message's item with the FR-LIST-2 fields, the snippet
-// or body left to the caller.
+// messageItem starts a message's item with the FR-LIST-2 fields, the body
+// left to the caller.
 func (s *Server) messageItem(c *Call, account string, m *provider.Message) *item {
 	id := "(unavailable)"
 	if idAlphabet[account].MatchString(m.ID) && len(m.ID)+len(account)+1 <= MaxID {

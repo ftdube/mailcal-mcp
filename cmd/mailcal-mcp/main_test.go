@@ -93,7 +93,7 @@ func (f *fakeUpstream) RoundTrip(r *http.Request) (*http.Response, error) {
 		body = map[string]any{"value": []map[string]any{{
 			"id": "AAMk1", "receivedDateTime": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
 			"from":    map[string]any{"emailAddress": map[string]string{"name": "Shop", "address": "news@shop.example"}},
-			"subject": "Your order shipped", "bodyPreview": "It is on its way", "isRead": false,
+			"subject": "Your order shipped", "isRead": false,
 			"parentFolderId": "INBOX-ID",
 		}}}
 	default:
