@@ -150,8 +150,9 @@ func (a *API) GetJSON(ctx context.Context, rawURL string, header http.Header, ou
 				return err
 			}
 		} else if rateLimited(refusalReason(status, body)) && len(waits) > 0 {
-			if a.wait(ctx, waits[0]) != nil {
-				break
+			if err := a.wait(ctx, waits[0]); err != nil {
+				a.count()
+				return fmt.Errorf("%s request failed: %w", a.Name, err)
 			}
 			waits = waits[1:]
 		} else {

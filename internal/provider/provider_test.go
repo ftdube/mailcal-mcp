@@ -445,7 +445,7 @@ func TestCancelEndsTheRateLimitWait(t *testing.T) {
 	start := time.Now()
 	var out any
 	err := a.GetJSON(ctx, srv.URL, nil, &out)
-	if err == nil || hits.Load() != 1 || time.Since(start) > 900*time.Millisecond {
+	if !errors.Is(err, context.Canceled) || hits.Load() != 1 || time.Since(start) > 900*time.Millisecond {
 		t.Errorf("err %v, hits %d after %v", err, hits.Load(), time.Since(start))
 	}
 }
