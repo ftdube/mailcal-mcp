@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,6 +164,57 @@ func TestOneRefusedFetchDoesNotFailTheListing(t *testing.T) {
 	f.refuse.Store(1)
 	got, err := c.List(context.Background(), provider.ListQuery{Since: now.Add(-time.Hour), Days: 1, Max: 50})
 	if err != nil || len(got) != 25 {
+		t.Errorf("%d messages, err %v", len(got), err)
+	}
+}
+
+// BRD: FR-LIST-3
+func TestListStopsOnceEnoughAreReadable(t *testing.T) {
+	withheld := func(ids ...string) func(provider.Message) bool {
+		return func(m provider.Message) bool { return slices.Contains(ids, m.ID) }
+	}
+	for name, tc := range map[string]struct {
+		want     int
+		withheld func(provider.Message) bool
+		fetched  int
+	}{
+		"within a step":              {1, nil, 10},
+		"a full step":                {10, nil, 10},
+		"past a step":                {11, nil, 20},
+		"the default limit":          {25, nil, 30},
+		"withheld do not count":      {10, withheld("m3"), 20},
+		"withheld last do not count": {20, withheld("m0", "m19"), 30},
+		"never enough":               {50, nil, 45},
+		"all withheld":               {1, func(provider.Message) bool { return true }, 45},
+		"no want scans all":          {0, nil, 45},
+	} {
+		f, c := newFake(t)
+		for i := range 45 {
+			f.add(fmt.Sprint("m", i), now.Add(-time.Duration(i)*time.Minute), "INBOX")
+		}
+		got, err := c.List(context.Background(), provider.ListQuery{Since: now.Add(-time.Hour), Days: 1, Max: 50, Want: tc.want, Withheld: tc.withheld})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		f.mu.Lock()
+		fetched := len(f.paths) - 1
+		f.mu.Unlock()
+		// Withheld messages come back too, for the caller to count.
+		if fetched != tc.fetched || len(got) != tc.fetched || got[0].ID != "m0" {
+			t.Errorf("%s: %d fetched, %d returned, want %d", name, fetched, len(got), tc.fetched)
+		}
+	}
+
+	// A message the filters drop does not count either.
+	f, c := newFake(t)
+	for i := range 20 {
+		label := "INBOX"
+		if i == 0 {
+			label = "SENT"
+		}
+		f.add(fmt.Sprint("m", i), now.Add(-time.Duration(i)*time.Minute), label)
+	}
+	if got, err := c.List(context.Background(), provider.ListQuery{Since: now.Add(-time.Hour), Days: 1, Max: 50, Want: 10}); err != nil || len(got) != 19 {
 		t.Errorf("%d messages, err %v", len(got), err)
 	}
 }

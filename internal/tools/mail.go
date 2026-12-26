@@ -111,6 +111,11 @@ func (s *Server) listMail(ctx context.Context, raw json.RawMessage, c *Call) (st
 		Query:      query,
 		UnreadOnly: a.UnreadOnly != nil && *a.UnreadOnly,
 		Max:        lim.ListMax,
+		Want:       limit,
+		Withheld: func(m provider.Message) bool {
+			_, ok := s.Policy.MatchMail(m.FromAddress, m.Subject)
+			return ok
+		},
 	}
 	msgs := make([][]provider.Message, len(accounts))
 	errs := make([]error, len(accounts))

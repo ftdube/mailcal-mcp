@@ -30,6 +30,11 @@ type ListQuery struct {
 	Query      string    // provider search syntax; empty for none
 	UnreadOnly bool
 	Max        int // the most messages to scan
+
+	// A provider that fetches messages one by one may stop scanning once
+	// Want of them are not Withheld. Zero scans up to Max.
+	Want     int
+	Withheld func(Message) bool // nil when none is
 }
 
 // Event is one calendar event instance.

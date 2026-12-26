@@ -510,6 +510,19 @@ func TestListLimitCountsDeliveredAndWithheldAreCounted(t *testing.T) {
 	}
 }
 
+// BRD: FR-LIST-3
+func TestListTellsTheProviderWhenItHasEnough(t *testing.T) {
+	h := newHarness(t, testPolicy)
+	h.call(t, "list_mail", map[string]any{"account": "gmail", "limit": 7})
+	q := h.gm.queries[0]
+	if q.Want != 7 || q.Max != 50 || q.Withheld == nil {
+		t.Fatalf("query %+v", q)
+	}
+	if !q.Withheld(msg("w", 0, "bank.example", "x")) || q.Withheld(msg("r", 0, "shop.example", "readable")) {
+		t.Error("the policy does not decide what is withheld")
+	}
+}
+
 // BRD: FR-LIST-5, FR-INJ-2, FR-INJ-3
 func TestListFieldsAreSanitizedRedactedAndFlagged(t *testing.T) {
 	h := newHarness(t, testPolicy)

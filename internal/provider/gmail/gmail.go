@@ -46,6 +46,12 @@ func Grant(clientID, clientSecret, seed string) tokenstore.Grant {
 // MaxConcurrent bounds the per-message fetches of one listing.
 const MaxConcurrent = 5
 
+// scanStep is how many messages a listing fetches before it checks whether it
+// has enough. The withheld counts cover what was scanned, so a step of one
+// would let a caller place a withheld message between two delivered ones, and
+// so date it, by varying the limit.
+const scanStep = 10
+
 // partDepth is how many nested part levels a listing asks for. A partial
 // response has no recursive form, so attachments deeper than this are not
 // counted; real messages rarely nest past four.
@@ -182,8 +188,9 @@ func Q(q provider.ListQuery) string {
 }
 
 // List returns inbox messages received since q.Since, newest first,
-// fetching at most MaxConcurrent at a time. A message without the INBOX
-// label or outside the window is dropped whatever the search returned.
+// fetching at most MaxConcurrent at a time and scanStep before it checks
+// q.Want. A message without the INBOX label or outside the window is dropped
+// whatever the search returned.
 func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Message, error) {
 	if !provider.BalancedParens(q.Query) {
 		return nil, errors.New("query has unbalanced parentheses")
@@ -200,25 +207,35 @@ func (c *Client) List(ctx context.Context, q provider.ListQuery) ([]provider.Mes
 	if len(page.Messages) > q.Max {
 		page.Messages = page.Messages[:q.Max]
 	}
-	got := make([]gmailMessage, len(page.Messages))
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(MaxConcurrent)
-	for i, m := range page.Messages {
-		g.Go(func() error {
-			u := c.base + "/users/me/messages/" + url.PathEscape(m.ID) + "?" + url.Values{"format": {"full"}, "fields": {listFields}}.Encode()
-			return c.api.GetJSON(gctx, u, nil, &got[i])
-		})
-	}
-	if err := g.Wait(); err != nil {
-		return nil, err
-	}
 	var out []provider.Message
-	for i := range got {
-		m := &got[i]
-		if !m.has("INBOX") || m.received().Before(q.Since) || (q.UnreadOnly && !m.has("UNREAD")) {
-			continue
+	readable := 0
+	for step := range slices.Chunk(page.Messages, scanStep) {
+		got := make([]gmailMessage, len(step))
+		g, gctx := errgroup.WithContext(ctx)
+		g.SetLimit(MaxConcurrent)
+		for i, m := range step {
+			g.Go(func() error {
+				u := c.base + "/users/me/messages/" + url.PathEscape(m.ID) + "?" + url.Values{"format": {"full"}, "fields": {listFields}}.Encode()
+				return c.api.GetJSON(gctx, u, nil, &got[i])
+			})
 		}
-		out = append(out, m.message())
+		if err := g.Wait(); err != nil {
+			return nil, err
+		}
+		for i := range got {
+			m := &got[i]
+			if !m.has("INBOX") || m.received().Before(q.Since) || (q.UnreadOnly && !m.has("UNREAD")) {
+				continue
+			}
+			msg := m.message()
+			out = append(out, msg)
+			if q.Withheld == nil || !q.Withheld(msg) {
+				readable++
+			}
+		}
+		if q.Want > 0 && readable >= q.Want {
+			break
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Received.After(out[j].Received) })
 	return out, nil
