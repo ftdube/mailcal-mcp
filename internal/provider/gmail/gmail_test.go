@@ -39,6 +39,7 @@ type fake struct {
 	peak    atomic.Int32
 	list    []string
 	msgs    map[string]map[string]any
+	refuse  atomic.Int32 // message fetches still to refuse as rate limited
 }
 
 func newFake(t *testing.T) (*fake, *Client) {
@@ -66,6 +67,11 @@ func newFake(t *testing.T) (*fake, *Client) {
 		}
 		time.Sleep(20 * time.Millisecond)
 		f.active.Add(-1)
+		if f.refuse.Add(-1) >= 0 {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":{"code":403,"errors":[{"domain":"usageLimits","reason":"rateLimitExceeded"}]}}`)
+			return
+		}
 		id := strings.TrimPrefix(r.URL.Path, "/users/me/messages/")
 		m, ok := f.msgs[id]
 		if !ok {
@@ -145,6 +151,19 @@ func TestMetadataFetchesRunFiveAtATime(t *testing.T) {
 	}
 	if len(got) != 25 || f.peak.Load() > MaxConcurrent || f.peak.Load() < 2 || MaxConcurrent != 5 {
 		t.Errorf("%d messages, peak %d", len(got), f.peak.Load())
+	}
+}
+
+// BRD: FR-PROV-12
+func TestOneRefusedFetchDoesNotFailTheListing(t *testing.T) {
+	f, c := newFake(t)
+	for i := range 25 {
+		f.add(fmt.Sprint("m", i), now.Add(-time.Duration(i)*time.Minute), "INBOX")
+	}
+	f.refuse.Store(1)
+	got, err := c.List(context.Background(), provider.ListQuery{Since: now.Add(-time.Hour), Days: 1, Max: 50})
+	if err != nil || len(got) != 25 {
+		t.Errorf("%d messages, err %v", len(got), err)
 	}
 }
 
