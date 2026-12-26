@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -350,6 +351,105 @@ func TestNoRetryOnThrottleOrServerError(t *testing.T) {
 	}
 }
 
+const rateLimitBody = `{"error":{"code":403,"message":"CANARY-BODY","errors":[{"message":"CANARY-BODY","domain":"usageLimits","reason":"%s"}]}}`
+
+// BRD: FR-PROV-12
+func TestRateLimited403IsRetried(t *testing.T) {
+	for _, reason := range []string{"rateLimitExceeded", "userRateLimitExceeded"} {
+		var hits atomic.Int32
+		refusals := int32(2)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if hits.Add(1) <= refusals {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = fmt.Fprintf(w, rateLimitBody, reason)
+				return
+			}
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		}))
+		defer srv.Close()
+		a, tok, rec := api(srv)
+		var waits []time.Duration
+		a.pause = func(_ context.Context, d time.Duration) error {
+			waits = append(waits, d)
+			return nil
+		}
+
+		var out struct{ OK bool }
+		if err := a.GetJSON(context.Background(), srv.URL, nil, &out); err != nil || !out.OK {
+			t.Fatalf("%s: err %v, out %+v", reason, err, out)
+		}
+		if hits.Load() != 3 || len(waits) != 2 || rec.errors.Load() != 0 || tok.refreshes != 0 {
+			t.Errorf("%s: hits %d, waits %v, errors %d, refreshes %d", reason, hits.Load(), waits, rec.errors.Load(), tok.refreshes)
+		}
+
+		// Refused every time: one request and four retries, then one error
+		// naming the limit.
+		hits.Store(0)
+		refusals, waits = 100, nil
+		err := a.GetJSON(context.Background(), srv.URL, nil, &out)
+		if err == nil || err.Error() != "outlook rate limited (403: "+reason+")" || hits.Load() != 5 || rec.errors.Load() != 1 {
+			t.Errorf("%s: err %v, hits %d, errors %d", reason, err, hits.Load(), rec.errors.Load())
+		}
+		for i, base := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second} {
+			if i >= len(waits) || waits[i] < base || waits[i] >= base+time.Second {
+				t.Errorf("%s: wait %d of %v, want %v plus under 1 s", reason, i, waits, base)
+			}
+		}
+	}
+}
+
+// BRD: FR-PROV-12, FR-PROV-13
+func TestOther403IsNamedAndNotRetried(t *testing.T) {
+	for body, want := range map[string]string{
+		fmt.Sprintf(rateLimitBody, "insufficientPermissions"):                  "403: insufficientPermissions",
+		fmt.Sprintf(rateLimitBody, "domainPolicy"):                             "403: domainPolicy",
+		fmt.Sprintf(rateLimitBody, "dailyLimitExceeded"):                       "403: dailyLimitExceeded",
+		fmt.Sprintf(rateLimitBody, "accessNotConfigured"):                      "403: accessNotConfigured",
+		fmt.Sprintf(rateLimitBody, "CANARY-REASON"):                            "403: unrecognized reason",
+		`{"error":{"code":"ErrorAccessDenied","message":"rateLimitExceeded"}}`: "403",
+		"rateLimitExceeded": "403",
+		"":                  "403",
+	} {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hits.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, body)
+		}))
+		a, _, rec := api(srv)
+		a.pause = func(context.Context, time.Duration) error {
+			t.Errorf("%q: waited", body)
+			return nil
+		}
+		var out any
+		err := a.GetJSON(context.Background(), srv.URL, nil, &out)
+		if err == nil || err.Error() != "outlook request failed ("+want+")" || hits.Load() != 1 || rec.errors.Load() != 1 {
+			t.Errorf("%q: err %v, hits %d, errors %d", body, err, hits.Load(), rec.errors.Load())
+		}
+		srv.Close()
+	}
+}
+
+// BRD: FR-PROV-5, FR-PROV-12
+func TestCancelEndsTheRateLimitWait(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprintf(w, rateLimitBody, "rateLimitExceeded")
+	}))
+	defer srv.Close()
+	a, _, _ := api(srv)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	start := time.Now()
+	var out any
+	err := a.GetJSON(ctx, srv.URL, nil, &out)
+	if err == nil || hits.Load() != 1 || time.Since(start) > 900*time.Millisecond {
+		t.Errorf("err %v, hits %d after %v", err, hits.Load(), time.Since(start))
+	}
+}
+
 // BRD: NFR-DATA-4
 func TestErrorsNeverCarryTheBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +491,7 @@ func TestHelpers(t *testing.T) {
 			t.Errorf("BalancedParens(%q)", q)
 		}
 	}
-	if (&StatusError{"gmail", 404}).Error() != "gmail request failed (404)" {
+	if (&StatusError{Provider: "gmail", Status: 404}).Error() != "gmail request failed (404)" {
 		t.Error("StatusError text")
 	}
 }
